@@ -135,7 +135,12 @@ describe 'ssh::server' do
           end
 
           it_behaves_like 'a managed ssh server', os_facts
-          it { is_expected.to contain_package('openssh-ldap').with_ensure('installed') }
+
+          if os_facts.dig(:os, :release, :major).to_i <= 8
+            it { is_expected.to contain_package('openssh-ldap').with_ensure('installed') }
+          else
+            it { is_expected.not_to contain_package('openssh-ldap') }
+          end
         end
 
         context 'with service management and pki => true' do

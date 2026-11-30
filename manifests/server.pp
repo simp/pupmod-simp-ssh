@@ -10,7 +10,8 @@
 #
 # @param server_ensure The ensure status of the openssh-server package
 #
-# @param ldap_ensure The ensure status of the openssh-ldap package
+# @param ldap_ensure The ensure status of the openssh-ldap package. The
+#   package only exists on EL8 and earlier, so it is not managed elsewhere.
 #
 # @param service_ensure
 #   The `ensure` status of the `sshd` service.  Leave `undef` (the default)
@@ -44,7 +45,8 @@ class ssh::server (
     ensure => $server_ensure
   }
 
-  if $ssh::server::conf::_use_ldap {
+  # The openssh-ldap package was dropped in EL9
+  if $ssh::server::conf::_use_ldap and Integer($facts['os']['release']['major']) <= 8 {
     package { 'openssh-ldap':
       ensure => $ldap_ensure
     }
