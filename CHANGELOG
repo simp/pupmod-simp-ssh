@@ -1,3 +1,7 @@
+* Mon Nov 30 2026 Hazel Caballero <hazel@sicura.us> - 11.0.2
+- Only install `openssh-ldap` on EL8 and earlier; the package does not exist on
+  EL9 and EL10, so enabling LDAP made every run fail there
+
 * Mon Nov 23 2026 Hazel Caballero <hazel@sicura.us> - 11.0.1
 - The `simp:defaults` profile now sets `ClientAliveCountMax` to `1` instead of
   `0`. A value of `0` disables idle-session termination, so the 600 second

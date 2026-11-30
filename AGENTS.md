@@ -72,7 +72,8 @@ crypto lists.
   the `ssh_host_keys` fact; when `pki` is enabled it additionally sources the
   RSA host key from the PKI key and regenerates the pubkey via `exec['gensshpub']`
   (`server.pp`). The `openssh-ldap` package is managed only when
-  `ssh::server::conf::_use_ldap` is true (`server.pp`).
+  `ssh::server::conf::_use_ldap` is true and the OS is EL8 or earlier (`server.pp`;
+  the package does not exist on EL9+).
 
 - **`ssh::server::params` (`manifests/server/params.pp`)** — Data-only class
   holding the server crypto lists and version-dependent knobs: `$fallback_ciphers`

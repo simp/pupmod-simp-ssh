@@ -250,7 +250,8 @@ Default value: `'installed'`
 
 Data type: `String`
 
-The ensure status of the openssh-ldap package
+The ensure status of the openssh-ldap package. The
+package only exists on EL8 and earlier, so it is not managed elsewhere.
 
 Default value: `'installed'`
 
