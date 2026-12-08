@@ -68,7 +68,8 @@ crypto lists.
   `74`), `/etc/ssh/moduli`, and the `/var/empty/sshd` privilege-separation
   chroot. It `include`s `ssh` and the private `ssh::server::conf`, and the
   `sshd` service `subscribe`s to `Class['ssh::server::conf']`
-  (`server.pp`). It manages permissions on every host key reported by
+  (`server.pp`); its `restart` command runs `sshd -t` first, so an invalid
+  configuration fails the refresh instead of stopping sshd. It manages permissions on every host key reported by
   the `ssh_host_keys` fact; when `pki` is enabled it additionally sources the
   RSA host key from the PKI key and regenerates the pubkey via `exec['gensshpub']`
   (`server.pp`). The `openssh-ldap` package is managed only when
@@ -86,8 +87,10 @@ crypto lists.
   `assert_private()` at `server/conf.pp` — this is the *only* private class;
   consumers reach it via `include 'ssh::server'`, never directly. It carries the
   full parameter surface for `sshd_config` and translates each parameter into an
-  `sshd_config` resource via the `ssh::add_sshd_config` helper
-  (`server/conf.pp`), which respects the `$remove_entries` opt-out list.
+  `sshd_config` resource: one `$_settings` hash of keyword => value, declared
+  in a single loop through the private define `ssh::server::conf::setting`
+  (`server/conf/setting.pp`), skipping `undef` values and keywords in the
+  `$remove_entries` opt-out list.
   Boolean-to-`yes`/`no` translation goes through `ssh::config_bool_translate`.
   Its logic:
   - **FIPS-aware crypto selection** (`server/conf.pp`): when `macs` /
@@ -214,7 +217,8 @@ OracleLinux 8/9/10; Rocky 8/9/10; AlmaLinux 8/9/10.
 - `manifests/server.pp`, `manifests/server/params.pp` — server package/service/
   keys and server crypto data.
 - `manifests/server/conf.pp` — the private `sshd_config` engine
-  (`assert_private()`).
+  (`assert_private()`); `manifests/server/conf/setting.pp` — the private define
+  it declares for each keyword.
 - `functions/` — **Puppet-language** functions: `ssh::add_sshd_config`
   (`add_sshd_config.pp`) and `ssh::parse_ssh_pubkey` (`parse_ssh_pubkey.pp`).
 - `lib/puppet/functions/ssh/` — **Ruby** functions: `autokey`,
@@ -278,10 +282,13 @@ Relevant gem pins (from `Gemfile`): the tested Puppet range defaults to
 
 - Preserve the `@summary` / `@param` puppet-strings docstrings — they drive
   `REFERENCE.md`. Regenerate `REFERENCE.md` after changing docs or parameters.
-- Add or remove `sshd_config` entries through the `ssh::add_sshd_config` helper
-  (which honors `$remove_entries`), and translate booleans with
+- Add an `sshd_config` keyword to the engine by adding it to the `$_settings`
+  hash in `server/conf.pp`, and translate booleans with
   `ssh::config_bool_translate` — don't hand-roll `sshd_config` resources in the
-  engine.
+  engine.  Never declare the engine's resources through a function (including
+  `ssh::add_sshd_config`): resources declared in a function are contained in
+  `Class[main]`, so `Service['sshd']`'s subscription to
+  `Class['ssh::server::conf']` and any ordering against the class miss them.
 - Keep crypto defaults (ciphers/MACs/kex) in the `*::params` classes, split into
   `fips_*` and expanded lists, and keep the client define and the server engine
   in sync when changing crypto policy.

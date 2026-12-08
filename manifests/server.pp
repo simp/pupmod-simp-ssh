@@ -17,6 +17,13 @@
 #   to leave the service unmanaged.  Setting either this or `$service_enable`
 #   causes the service (and its supporting resources) to be managed.
 #
+#   When the service is managed, a change to the sshd configuration restarts
+#   it, but only after `sshd -t` accepts the new configuration.  If it does
+#   not, the restart fails, the running daemon keeps its old configuration,
+#   and the invalid setting stays on disk: correct it before sshd is next
+#   restarted or the host reboots.  A later run that changes nothing does not
+#   check the configuration again.
+#
 # @param service_enable
 #   The `enable` status of the `sshd` service.  Leave `undef` (the default)
 #   to leave the service unmanaged.
@@ -104,6 +111,10 @@ class ssh::server (
       enable     => $service_enable,
       hasstatus  => true,
       hasrestart => true,
+      # Validate before restarting, so an invalid setting cannot take sshd
+      # down.  Puppet only restarts a running service; a stopped one is
+      # started with the normal start command.
+      restart    => '/usr/sbin/sshd -t && /usr/bin/systemctl restart sshd',
       require    => [
         Package['openssh-server'],
         User['sshd']

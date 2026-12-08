@@ -31,6 +31,10 @@ describe 'ssh::server::conf' do
       expect(catalogue.resources.select { |r| r.type == 'Sshd_config' }).to be_empty
     end
 
+    it 'declares no ssh::server::conf::setting resources' do
+      expect(catalogue.resources.select { |r| r.type == 'Ssh::Server::Conf::Setting' }).to be_empty
+    end
+
     it { is_expected.not_to contain_sshd_config_subsystem('sftp') }
   end
 
@@ -63,12 +67,10 @@ describe 'ssh::server::conf' do
     it { is_expected.not_to contain_sshd_config('AllowGroups') }
   end
 
-  # Toggling OATH must never strand `PasswordAuthentication no`: enabling
-  # forces it off, and *explicitly* disabling forces it back on (the OATH PAM
-  # stack disappears at the same time, so both auth paths would close at once).
-  # `ssh::add_sshd_config` declares its resources inside a function, so they
-  # are contained in `Class[main]` and the service's subscription to this class
-  # does not cover them.  They must notify the service themselves.
+  # Every setting is declared inside this class, so the managed service's
+  # subscription to the class restarts sshd when one changes.  Settings must not
+  # be declared through a function: those resources would be contained in
+  # `Class[main]`, which the subscription does not reach.
   context 'sshd service notification' do
     keys = ['AuthorizedKeysFile', 'PermitRootLogin', 'Ciphers']
 
@@ -78,7 +80,8 @@ describe 'ssh::server::conf' do
       it { is_expected.to compile.with_all_deps }
 
       keys.each do |key|
-        it { is_expected.to contain_sshd_config(key).that_notifies('Service[sshd]') }
+        it { is_expected.to contain_ssh__server__conf__setting(key) }
+        it { is_expected.to contain_sshd_config(key).with_notify(nil).that_notifies('Service[sshd]') }
       end
     end
 
@@ -88,11 +91,14 @@ describe 'ssh::server::conf' do
       it { is_expected.not_to contain_service('sshd') }
 
       keys.each do |key|
-        it { is_expected.to contain_sshd_config(key).with_notify([]) }
+        it { is_expected.to contain_sshd_config(key).with_notify(nil) }
       end
     end
   end
 
+  # Toggling OATH must never strand `PasswordAuthentication no`: enabling
+  # forces it off, and *explicitly* disabling forces it back on (the OATH PAM
+  # stack disappears at the same time, so both auth paths would close at once).
   context 'OATH toggle safety' do
     context 'with oath=true' do
       let(:facts) { base_facts.merge(custom_hiera: 'conf_oath') }

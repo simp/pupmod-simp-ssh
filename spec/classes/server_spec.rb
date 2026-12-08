@@ -51,6 +51,13 @@ shared_examples_for 'a managed ssh server' do |os_facts|
     )
   }
 
+  # A refresh restarts sshd only if `sshd -t` accepts the new configuration.
+  it {
+    is_expected.to contain_service('sshd')
+      .with_restart('/usr/sbin/sshd -t && /usr/bin/systemctl restart sshd')
+      .that_subscribes_to('Class[ssh::server::conf]')
+  }
+
   os_facts[:ssh_host_keys].each do |host_key|
     it {
       is_expected.to create_file(host_key).with(
