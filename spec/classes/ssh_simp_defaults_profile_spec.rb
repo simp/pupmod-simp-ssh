@@ -35,6 +35,21 @@ describe 'ssh' do
         it { is_expected.to create_file('/var/empty/sshd') }
         it { is_expected.to create_file('/etc/ssh/sshd_config') }
 
+        # Every sshd_config setting the profile manages restarts sshd when it
+        # changes, either through the service's subscription to
+        # `Class[Ssh::Server::Conf]` or by notifying the service directly.
+        # Resources declared inside a function are contained in `Class[main]`,
+        # so the subscription alone does not reach them.
+        it 'restarts sshd when any managed sshd_config setting changes' do
+          conf_class = catalogue.resource('Class', 'Ssh::Server::Conf')
+          not_restarting = catalogue.resources.select { |r| r.type.start_with?('Sshd_config') }.reject do |r|
+            contained = catalogue.edges.any? { |e| e.source == conf_class && e.target == r }
+            notifies = Array(r[:notify]).map(&:to_s).include?('Service[sshd]')
+            contained || notifies
+          end
+          expect(not_restarting.map(&:ref)).to be_empty
+        end
+
         # Hardening defaults restored
         it { is_expected.to contain_sshd_config('PermitRootLogin').with_value('no') }
         it { is_expected.to contain_sshd_config('PasswordAuthentication').with_value('yes') }

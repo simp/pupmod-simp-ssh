@@ -1951,7 +1951,10 @@ Data type: `Array[Type[Catalogentry]]`
 
 Catalog resources to notify when the sshd
 configuration has changed.  Defaults to none, since the `sshd` service is
-not managed unless service management is explicitly requested.
+not managed unless service management is explicitly requested.  Callers
+must pass the service when it is managed: resources declared in a function
+are contained in `Class[main]`, so a subscription to the calling class does
+not cover them.
 
 ### <a name="ssh--autokey"></a>`ssh::autokey`
 

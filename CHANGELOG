@@ -1,3 +1,10 @@
+* Tue Dec 08 2026 Steven Pritchard <steve@sicura.us> - 11.0.3
+- Fix sshd not restarting when a setting managed by `ssh::server::conf`
+  (`PermitRootLogin`, `AuthorizedKeysFile`, `Ciphers` and the other
+  `ssh::server::conf` keywords) changes while the `sshd` service is managed,
+  as it is under the `simp:defaults` profile. Since 9.0.0 the new settings
+  only took effect at the next restart or reboot
+
 * Fri Dec 04 2026 Steven Pritchard <steve@sicura.us> - 11.0.2
 - Allow puppet/augeasproviders_ssh 8.x
 

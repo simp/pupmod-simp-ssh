@@ -66,6 +66,33 @@ describe 'ssh::server::conf' do
   # Toggling OATH must never strand `PasswordAuthentication no`: enabling
   # forces it off, and *explicitly* disabling forces it back on (the OATH PAM
   # stack disappears at the same time, so both auth paths would close at once).
+  # `ssh::add_sshd_config` declares its resources inside a function, so they
+  # are contained in `Class[main]` and the service's subscription to this class
+  # does not cover them.  They must notify the service themselves.
+  context 'sshd service notification' do
+    keys = ['AuthorizedKeysFile', 'PermitRootLogin', 'Ciphers']
+
+    context 'with the service managed' do
+      let(:facts) { base_facts.merge(custom_hiera: 'conf_settings_service_managed') }
+
+      it { is_expected.to compile.with_all_deps }
+
+      keys.each do |key|
+        it { is_expected.to contain_sshd_config(key).that_notifies('Service[sshd]') }
+      end
+    end
+
+    context 'with the service unmanaged' do
+      let(:facts) { base_facts.merge(custom_hiera: 'conf_settings') }
+
+      it { is_expected.not_to contain_service('sshd') }
+
+      keys.each do |key|
+        it { is_expected.to contain_sshd_config(key).with_notify([]) }
+      end
+    end
+  end
+
   context 'OATH toggle safety' do
     context 'with oath=true' do
       let(:facts) { base_facts.merge(custom_hiera: 'conf_oath') }
@@ -141,9 +168,9 @@ describe 'ssh::server::conf' do
 
   # Raw sshd_config resources from Hiera reach the full type — notably
   # `target`, for keys the vendor pre-sets in a drop-in that overrides the
-  # main sshd_config (first-match-wins on EL9+).  No notify assertion: like
-  # every other entry in this class, restart-on-change comes from the managed
-  # service's subscription to the whole class.
+  # main sshd_config (first-match-wins on EL9+).  No notify assertion here:
+  # `ssh::server::sshd_config_entry` notifies the service when it is managed
+  # (see spec/defines/server/sshd_config_entry_spec.rb).
   context 'with sshd_config_entries' do
     let(:facts) { base_facts.merge(custom_hiera: 'conf_sshd_config_entries') }
 

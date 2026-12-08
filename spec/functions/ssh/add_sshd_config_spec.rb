@@ -18,8 +18,8 @@ describe 'ssh::add_sshd_config' do
         resource = catalogue.resource('Sshd_config', key)
         expect(resource).not_to be_nil
         expect(resource[:value]).to eq(value)
-        # The service is notified via `ssh::server`'s class-level subscribe, so
-        # the helper no longer notifies by default.
+        # Nothing is notified by default; `ssh::server::conf` passes the
+        # service when it is managed.
         expect(resource[:notify].to_s).to eq('[]')
       end
     end
