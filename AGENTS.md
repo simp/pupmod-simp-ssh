@@ -69,8 +69,9 @@ crypto lists.
   chroot. It `include`s `ssh` and the private `ssh::server::conf`, and the
   `sshd` service `subscribe`s to `Class['ssh::server::conf']`
   (`server.pp`). While sshd is running, `exec['sshd -t']` checks the
-  configuration on every run before the service, and the `restart` command
-  runs `sshd -t` again, so an invalid configuration fails the run instead of
+  configuration on every run (not declared when `service_ensure` is
+  `stopped`, and nothing depends on it), and the `restart` command runs
+  `sshd -t` first, so an invalid configuration fails the run instead of
   stopping sshd. It manages permissions on every host key reported by the
   `ssh_host_keys` fact; when `pki` is enabled it additionally sources the
   RSA host key from the PKI key and regenerates the pubkey via `exec['gensshpub']`

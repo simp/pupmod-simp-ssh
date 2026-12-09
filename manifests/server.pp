@@ -18,12 +18,14 @@
 #   causes the service (and its supporting resources) to be managed.
 #
 #   When the service is managed, a change to the sshd configuration restarts
-#   it, but only after `sshd -t` accepts the new configuration.  While sshd is
-#   running, every Puppet run checks the configuration with `sshd -t`; if it
-#   is invalid, the run fails with the `sshd -t` error, sshd is not restarted
-#   and the running daemon keeps its old configuration.  The run keeps failing
-#   until the configuration is corrected.  A stopped sshd (for example on a
-#   fresh node with no host keys yet) is not checked and is started normally.
+#   it, but only after `sshd -t` accepts the new configuration.  Unless this
+#   is `stopped`, every Puppet run checks the configuration with `sshd -t`
+#   while sshd is running; if it is invalid, the run fails with the `sshd -t`
+#   error, sshd is not restarted and the running daemon keeps its old
+#   configuration.  The run keeps failing until the configuration is
+#   corrected.  A failed check does not keep Puppet from stopping or
+#   disabling sshd.  A stopped sshd (for example on a fresh node with no host
+#   keys yet) is not checked and is started normally.
 #
 # @param service_enable
 #   The `enable` status of the `sshd` service.  Leave `undef` (the default)
@@ -107,20 +109,32 @@ class ssh::server (
       uid        => '74'
     }
 
+    # The `ssh_host_keys` fact is undef on a node without sshd installed; guard
+    # the iterator so the catalog still compiles (noop-safety).
+    $_ssh_host_keys = $facts['ssh_host_keys'] ? {
+      undef   => [],
+      default => $facts['ssh_host_keys'],
+    }
+
     # Check the configuration on every run while sshd is running, so an
-    # invalid setting fails the run with the `sshd -t` error and the service
-    # is not restarted, and the run stays failed until it is corrected.  A
-    # stopped sshd is not checked: on a fresh node `sshd -t` fails until the
-    # host keys exist, and the service must still be started.
-    exec { 'sshd -t':
-      command => '/usr/sbin/sshd -t',
-      onlyif  => '/usr/bin/systemctl is-active --quiet sshd',
-      unless  => '/usr/sbin/sshd -t',
-      require => [
-        Package['openssh-server'],
-        Class['ssh::server::conf'],
-      ],
-      before  => Service['sshd'],
+    # invalid setting fails the run with the `sshd -t` error, and the run
+    # stays failed until it is corrected.  A stopped sshd is not checked: on
+    # a fresh node `sshd -t` fails until the host keys exist, and the service
+    # must still be started.  The service does not depend on the check, so
+    # a failed check never keeps Puppet from stopping or disabling sshd; the
+    # `restart` command below refuses the restart itself.
+    if $service_ensure != 'stopped' {
+      exec { 'sshd -t':
+        command => '/usr/sbin/sshd -t',
+        onlyif  => '/usr/bin/systemctl is-active --quiet sshd',
+        unless  => '/usr/sbin/sshd -t',
+        require => [
+          Package['openssh-server'],
+          Class['ssh::server::conf'],
+          # So it checks the host keys sshd will actually load.
+          $_ssh_host_keys.map |$key| { File[$key] },
+        ],
+      }
     }
 
     service { 'sshd':
@@ -128,10 +142,9 @@ class ssh::server (
       enable     => $service_enable,
       hasstatus  => true,
       hasrestart => true,
-      # Validate again before restarting, which also covers refreshes from
-      # sources ordered after Exec['sshd -t'].  Puppet only restarts a
-      # running service; a stopped one is started with the normal start
-      # command.
+      # Validate before restarting, so an invalid setting cannot take sshd
+      # down.  Puppet only restarts a running service; a stopped one is
+      # started with the normal start command.
       restart    => '/usr/sbin/sshd -t && /usr/bin/systemctl restart sshd',
       require    => [
         Package['openssh-server'],
@@ -141,14 +154,6 @@ class ssh::server (
     }
 
     # Make sure all ssh keys are managed for permissions per compliance settings.
-    # They are fixed before Exec['sshd -t'], which fails on a private key with
-    # loose permissions.
-    # The `ssh_host_keys` fact is undef on a node without sshd installed; guard
-    # the iterator so the catalog still compiles (noop-safety).
-    $_ssh_host_keys = $facts['ssh_host_keys'] ? {
-      undef   => [],
-      default => $facts['ssh_host_keys'],
-    }
     $_ssh_host_keys.each |$key| {
       if ($key =~ /ssh_host_rsa_key/) and $ssh::server::conf::pki {
         file { $key:
@@ -158,7 +163,6 @@ class ssh::server (
           source    => "file://${ssh::server::conf::app_pki_key}",
           subscribe => Pki::Copy['sshd'],
           notify    => [Exec['gensshpub'], Service['sshd']],
-          before    => Exec['sshd -t'],
         }
 
         file { "${key}.pub":
@@ -176,10 +180,9 @@ class ssh::server (
       }
       else {
         file { $key:
-          owner  => 'root',
-          group  => 'root',
-          mode   => '0600',
-          before => Exec['sshd -t'],
+          owner => 'root',
+          group => 'root',
+          mode  => '0600'
         }
 
         file { "${key}.pub":

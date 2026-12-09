@@ -269,12 +269,14 @@ to leave the service unmanaged.  Setting either this or `$service_enable`
 causes the service (and its supporting resources) to be managed.
 
 When the service is managed, a change to the sshd configuration restarts
-it, but only after `sshd -t` accepts the new configuration.  While sshd is
-running, every Puppet run checks the configuration with `sshd -t`; if it
-is invalid, the run fails with the `sshd -t` error, sshd is not restarted
-and the running daemon keeps its old configuration.  The run keeps failing
-until the configuration is corrected.  A stopped sshd (for example on a
-fresh node with no host keys yet) is not checked and is started normally.
+it, but only after `sshd -t` accepts the new configuration.  Unless this
+is `stopped`, every Puppet run checks the configuration with `sshd -t`
+while sshd is running; if it is invalid, the run fails with the `sshd -t`
+error, sshd is not restarted and the running daemon keeps its old
+configuration.  The run keeps failing until the configuration is
+corrected.  A failed check does not keep Puppet from stopping or
+disabling sshd.  A stopped sshd (for example on a fresh node with no host
+keys yet) is not checked and is started normally.
 
 Default value: `undef`
 
