@@ -4,7 +4,7 @@
 # for each keyword that has a value.  Declaring it inside `ssh::server::conf`
 # keeps the resources it creates contained in that class, so the managed
 # `Service['sshd']`'s subscription to the class covers them, as does any
-# ordering a site writes against `Class['ssh::server']`.
+# ordering a site writes against `Class['ssh::server::conf']`.
 #
 # The entry is written to the file `ssh::sshd_config_target` returns for the
 # key: a drop-in that sorts first on EL9+, so vendor and installer drop-ins

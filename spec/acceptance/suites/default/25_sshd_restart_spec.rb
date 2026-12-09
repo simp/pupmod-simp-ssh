@@ -4,8 +4,10 @@ test_name 'sshd restart on configuration change'
 
 # With the service managed, a change to any setting ssh::server::conf manages
 # restarts sshd in the same run, so the running daemon uses what `sshd -T`
-# reports.  The restart runs `sshd -t` first: an invalid value fails the run
-# and leaves the running daemon (and its old configuration) in place.
+# reports.  While sshd runs, every run checks the configuration with
+# `sshd -t`: an invalid value fails the run with the `sshd -t` error, leaves
+# the running daemon (and its old configuration) in place, and keeps failing
+# later runs until it is corrected.
 describe 'sshd restart on configuration change' do
   let(:manifest) { "include 'ssh'" }
 
@@ -52,8 +54,13 @@ describe 'sshd restart on configuration change' do
         ))
         result = apply_manifest_on(host, manifest, expect_failures: true)
 
-        expect(result.stderr + result.stdout).to match(%r{Service\[sshd\].*refresh}i)
+        expect(result.stderr + result.stdout).to include('not-a-cipher')
         on(host, 'systemctl is-active sshd')
+        expect(sshd_pid(host)).to eq(pid)
+
+        # Nothing changes on the next run, but it still fails with the error.
+        result = apply_manifest_on(host, manifest, expect_failures: true)
+        expect(result.stderr + result.stdout).to include('not-a-cipher')
         expect(sshd_pid(host)).to eq(pid)
 
         # The invalid value stays on disk until it is replaced.

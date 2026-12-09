@@ -58,13 +58,28 @@ shared_examples_for 'a managed ssh server' do |os_facts|
       .that_subscribes_to('Class[ssh::server::conf]')
   }
 
+  # While sshd runs, every run checks the configuration before the service,
+  # after the settings and host keys it reads.
+  it {
+    is_expected.to contain_exec('sshd -t')
+      .with(
+        command: '/usr/sbin/sshd -t',
+        onlyif: '/usr/bin/systemctl is-active --quiet sshd',
+        unless: '/usr/sbin/sshd -t',
+      )
+      .that_requires('Class[ssh::server::conf]')
+      .that_comes_before('Service[sshd]')
+  }
+
+  it { is_expected.not_to contain_exec('sshd -t').with_refreshonly(true) }
+
   os_facts[:ssh_host_keys].each do |host_key|
     it {
       is_expected.to create_file(host_key).with(
         owner: 'root',
         group: 'root',
         mode: '0600',
-      )
+      ).that_comes_before('Exec[sshd -t]')
     }
 
     it {
@@ -172,6 +187,7 @@ describe 'ssh::server' do
               source: 'file:///etc/pki/simp_apps/sshd/x509/private/foo.example.com.pem',
               subscribe: 'Pki::Copy[sshd]',
               notify: ['Exec[gensshpub]', 'Service[sshd]'],
+              before: 'Exec[sshd -t]',
             )
           }
           it {

@@ -18,11 +18,12 @@
 #   causes the service (and its supporting resources) to be managed.
 #
 #   When the service is managed, a change to the sshd configuration restarts
-#   it, but only after `sshd -t` accepts the new configuration.  If it does
-#   not, the restart fails, the running daemon keeps its old configuration,
-#   and the invalid setting stays on disk: correct it before sshd is next
-#   restarted or the host reboots.  A later run that changes nothing does not
-#   check the configuration again.
+#   it, but only after `sshd -t` accepts the new configuration.  While sshd is
+#   running, every Puppet run checks the configuration with `sshd -t`; if it
+#   is invalid, the run fails with the `sshd -t` error, sshd is not restarted
+#   and the running daemon keeps its old configuration.  The run keeps failing
+#   until the configuration is corrected.  A stopped sshd (for example on a
+#   fresh node with no host keys yet) is not checked and is started normally.
 #
 # @param service_enable
 #   The `enable` status of the `sshd` service.  Leave `undef` (the default)
@@ -106,14 +107,31 @@ class ssh::server (
       uid        => '74'
     }
 
+    # Check the configuration on every run while sshd is running, so an
+    # invalid setting fails the run with the `sshd -t` error and the service
+    # is not restarted, and the run stays failed until it is corrected.  A
+    # stopped sshd is not checked: on a fresh node `sshd -t` fails until the
+    # host keys exist, and the service must still be started.
+    exec { 'sshd -t':
+      command => '/usr/sbin/sshd -t',
+      onlyif  => '/usr/bin/systemctl is-active --quiet sshd',
+      unless  => '/usr/sbin/sshd -t',
+      require => [
+        Package['openssh-server'],
+        Class['ssh::server::conf'],
+      ],
+      before  => Service['sshd'],
+    }
+
     service { 'sshd':
       ensure     => $service_ensure,
       enable     => $service_enable,
       hasstatus  => true,
       hasrestart => true,
-      # Validate before restarting, so an invalid setting cannot take sshd
-      # down.  Puppet only restarts a running service; a stopped one is
-      # started with the normal start command.
+      # Validate again before restarting, which also covers refreshes from
+      # sources ordered after Exec['sshd -t'].  Puppet only restarts a
+      # running service; a stopped one is started with the normal start
+      # command.
       restart    => '/usr/sbin/sshd -t && /usr/bin/systemctl restart sshd',
       require    => [
         Package['openssh-server'],
@@ -123,6 +141,8 @@ class ssh::server (
     }
 
     # Make sure all ssh keys are managed for permissions per compliance settings.
+    # They are fixed before Exec['sshd -t'], which fails on a private key with
+    # loose permissions.
     # The `ssh_host_keys` fact is undef on a node without sshd installed; guard
     # the iterator so the catalog still compiles (noop-safety).
     $_ssh_host_keys = $facts['ssh_host_keys'] ? {
@@ -138,6 +158,7 @@ class ssh::server (
           source    => "file://${ssh::server::conf::app_pki_key}",
           subscribe => Pki::Copy['sshd'],
           notify    => [Exec['gensshpub'], Service['sshd']],
+          before    => Exec['sshd -t'],
         }
 
         file { "${key}.pub":
@@ -155,9 +176,10 @@ class ssh::server (
       }
       else {
         file { $key:
-          owner => 'root',
-          group => 'root',
-          mode  => '0600'
+          owner  => 'root',
+          group  => 'root',
+          mode   => '0600',
+          before => Exec['sshd -t'],
         }
 
         file { "${key}.pub":

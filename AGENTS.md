@@ -68,9 +68,11 @@ crypto lists.
   `74`), `/etc/ssh/moduli`, and the `/var/empty/sshd` privilege-separation
   chroot. It `include`s `ssh` and the private `ssh::server::conf`, and the
   `sshd` service `subscribe`s to `Class['ssh::server::conf']`
-  (`server.pp`); its `restart` command runs `sshd -t` first, so an invalid
-  configuration fails the refresh instead of stopping sshd. It manages permissions on every host key reported by
-  the `ssh_host_keys` fact; when `pki` is enabled it additionally sources the
+  (`server.pp`). While sshd is running, `exec['sshd -t']` checks the
+  configuration on every run before the service, and the `restart` command
+  runs `sshd -t` again, so an invalid configuration fails the run instead of
+  stopping sshd. It manages permissions on every host key reported by the
+  `ssh_host_keys` fact; when `pki` is enabled it additionally sources the
   RSA host key from the PKI key and regenerates the pubkey via `exec['gensshpub']`
   (`server.pp`). The `openssh-ldap` package is managed only when
   `ssh::server::conf::_use_ldap` is true (`server.pp`).
