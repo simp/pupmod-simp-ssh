@@ -31,6 +31,10 @@ describe 'ssh::server::conf' do
       expect(catalogue.resources.select { |r| r.type == 'Sshd_config' }).to be_empty
     end
 
+    it 'declares no ssh::server::conf::setting resources' do
+      expect(catalogue.resources.select { |r| r.type == 'Ssh::Server::Conf::Setting' }).to be_empty
+    end
+
     it { is_expected.not_to contain_sshd_config_subsystem('sftp') }
   end
 
@@ -61,6 +65,35 @@ describe 'ssh::server::conf' do
     it { is_expected.not_to contain_sshd_config('ListenAddress') }
     it { is_expected.not_to contain_sshd_config('LogLevel') }
     it { is_expected.not_to contain_sshd_config('AllowGroups') }
+  end
+
+  # Every setting is declared inside this class, so the managed service's
+  # subscription to the class restarts sshd when one changes.  Settings must not
+  # be declared through a function: those resources would be contained in
+  # `Class[main]`, which the subscription does not reach.
+  context 'sshd service notification' do
+    keys = ['AuthorizedKeysFile', 'PermitRootLogin', 'Ciphers']
+
+    context 'with the service managed' do
+      let(:facts) { base_facts.merge(custom_hiera: 'conf_settings_service_managed') }
+
+      it { is_expected.to compile.with_all_deps }
+
+      keys.each do |key|
+        it { is_expected.to contain_ssh__server__conf__setting(key) }
+        it { is_expected.to contain_sshd_config(key).with_notify(nil).that_notifies('Service[sshd]') }
+      end
+    end
+
+    context 'with the service unmanaged' do
+      let(:facts) { base_facts.merge(custom_hiera: 'conf_settings') }
+
+      it { is_expected.not_to contain_service('sshd') }
+
+      keys.each do |key|
+        it { is_expected.to contain_sshd_config(key).with_notify(nil) }
+      end
+    end
   end
 
   # Toggling OATH must never strand `PasswordAuthentication no`: enabling
@@ -141,9 +174,9 @@ describe 'ssh::server::conf' do
 
   # Raw sshd_config resources from Hiera reach the full type — notably
   # `target`, for keys the vendor pre-sets in a drop-in that overrides the
-  # main sshd_config (first-match-wins on EL9+).  No notify assertion: like
-  # every other entry in this class, restart-on-change comes from the managed
-  # service's subscription to the whole class.
+  # main sshd_config (first-match-wins on EL9+).  No notify assertion here:
+  # `ssh::server::sshd_config_entry` notifies the service when it is managed
+  # (see spec/defines/server/sshd_config_entry_spec.rb).
   context 'with sshd_config_entries' do
     let(:facts) { base_facts.merge(custom_hiera: 'conf_sshd_config_entries') }
 

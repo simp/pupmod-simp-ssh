@@ -1,5 +1,28 @@
 require 'spec_helper'
 require 'yaml'
+require 'set'
+
+# Every sshd_config setting restarts sshd when it changes, either because it
+# is contained (at any depth) in `Class[Ssh::Server::Conf]`, which the managed
+# `Service['sshd']` subscribes to, or because it notifies the service itself.
+# Resources declared inside a function are contained in `Class[main]`, where
+# the subscription does not reach them.
+shared_examples 'a catalog that restarts sshd on any sshd_config change' do
+  it 'restarts sshd when any sshd_config setting changes' do
+    contained = Set.new
+    queue = [catalogue.resource('Class', 'Ssh::Server::Conf')]
+    until queue.empty?
+      catalogue.adjacent(queue.shift, direction: :out).each do |child|
+        queue << child if contained.add?(child)
+      end
+    end
+
+    not_restarting = catalogue.resources.select { |r| r.type.start_with?('Sshd_config') }.reject do |r|
+      contained.include?(r) || [r[:notify]].flatten.compact.map(&:to_s).include?('Service[sshd]')
+    end
+    expect(not_restarting.map(&:ref)).to be_empty
+  end
+end
 
 # Proves that enabling the bundled `simp:defaults` compliance_engine profile
 # restores the pre-9.0.0 behavior of `include ssh` (service management,
@@ -34,6 +57,8 @@ describe 'ssh' do
         it { is_expected.to contain_group('sshd') }
         it { is_expected.to create_file('/var/empty/sshd') }
         it { is_expected.to create_file('/etc/ssh/sshd_config') }
+
+        it_behaves_like 'a catalog that restarts sshd on any sshd_config change'
 
         # Hardening defaults restored
         it { is_expected.to contain_sshd_config('PermitRootLogin').with_value('no') }
@@ -108,6 +133,23 @@ describe 'ssh' do
     # The site Hiera value (permitrootlogin: true) sits above the profile, so it
     # must win.  This guards that the profile is at *middle* Hiera priority.
     it { is_expected.to contain_sshd_config('PermitRootLogin').with_value('yes') }
+  end
+
+  # A `sshd_config_entries` entry is contained in its own
+  # `ssh::server::sshd_config_entry`, and notifies the service directly.
+  context 'with the profile enforced and a site sshd_config entry' do
+    let(:facts) do
+      on_supported_os.first.last.merge(
+        openssh_version: '8.0',
+        timezone_file: '/etc/localtime',
+        fips_enabled: false,
+        custom_hiera: 'simp_defaults_with_sshd_config_entry',
+      )
+    end
+
+    it { is_expected.to compile.with_all_deps }
+    it { is_expected.to contain_sshd_config('gitlab AuthorizedKeysFile').that_notifies('Service[sshd]') }
+    it_behaves_like 'a catalog that restarts sshd on any sshd_config change'
   end
 
   # Parity guard: every check the profile ships must actually reach its class

@@ -4,66 +4,48 @@
 # declares no `sshd_config` resource (reduced blast radius: Puppet leaves that
 # setting exactly as the package/admin left it).
 #
-# The entry is written to the file `ssh::sshd_config_target` returns for the
-# key: a drop-in that sorts first on EL9+, so vendor and installer drop-ins
-# cannot override it, or `/etc/ssh/sshd_config`.  The drop-in is declared only
-# once something is written to it.
+# The entry is declared through `ssh::server::conf::setting`, which writes it
+# to the file `ssh::sshd_config_target` returns for the key.
+#
+# `ssh::server::conf` no longer calls this function: resources declared in a
+# function are contained in `Class[main]` rather than in the calling class, so
+# a subscription or ordering against the calling class does not reach them.
 #
 # @param key The name of the sshd configuration parameter
 # @param value The value of the sshd configuration parameter
 # @param remove_keys List of sshd configuration parameters not to add,
 #   compared case-insensitively
 # @param resources_to_notify Catalog resources to notify when the sshd
-#   configuration has changed.  Defaults to none, since the `sshd` service is
-#   not managed unless service management is explicitly requested.
+#   configuration has changed.  When `undef`, `Service['sshd']` is notified if
+#   `ssh::server` manages the service, and nothing otherwise.  This is decided
+#   when the function is called, so `ssh::server` must already be evaluated
+#   for the service to be notified.  Pass `[]` to notify nothing.
 #
 # @return [Nil]
 #
 function ssh::add_sshd_config(
-  String[1]                       $key,
-  Any                             $value,
-  Variant[Array[String[1]],Undef] $remove_keys,
-  Array[Type[Catalogentry]]       $resources_to_notify = []
+  String[1]                           $key,
+  Any                                 $value,
+  Variant[Array[String[1]],Undef]     $remove_keys,
+  Optional[Array[Type[Catalogentry]]] $resources_to_notify = undef
 ) {
   # sshd keywords are case-insensitive, as is the sshd_config type's matching.
   $_add = ($value =~ NotUndef) and (( $remove_keys == undef ) or ( !(downcase($key) in $remove_keys.map |$k| { downcase($k) }) ))
 
   if $_add {
-    $_target = ssh::sshd_config_target($key)
-
-    if $_target {
-      # Same attributes as 00-simp-kbdinteractive.conf: the CIS sshd_config.d
-      # rules require root:root 0600, and without selinux_ignore_defaults the
-      # augeas write leaves a SELinux user the next run would relabel.
-      ensure_resource('file', $_target, {
-        'ensure'                  => 'file',
-        'owner'                   => 'root',
-        'group'                   => 'root',
-        'mode'                    => '0600',
-        'selinux_ignore_defaults' => true,
-        'require'                 => Package['openssh-server'],
-      })
-
-      $_require = [Package['openssh-server'], File[$_target]]
+    if $resources_to_notify =~ NotUndef {
+      $_notify = $resources_to_notify
+    }
+    elsif getvar('ssh::server::_manage_service') == true {
+      $_notify = [Service['sshd']]
     }
     else {
-      $_require = Package['openssh-server']
+      $_notify = []
     }
 
-    sshd_config { $key:
-      value   => $value,
-      target  => $_target,
-      notify  => $resources_to_notify,
-      require => $_require,
-    }
-
-    # An `ensure => absent` entry for this keyword in the same drop-in yields
-    # to the class's value instead of removing the line on alternate runs.
-    if $_target {
-      Sshd_config <| key == $key and target == $_target and ensure == absent |> {
-        ensure => present,
-        value  => $value,
-      }
+    ssh::server::conf::setting { $key:
+      value  => $value,
+      notify => $_notify,
     }
   }
 }

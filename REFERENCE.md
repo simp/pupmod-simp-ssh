@@ -15,9 +15,15 @@
 
 ### Defined types
 
+#### Public Defined types
+
 * [`ssh::client::host_config_entry`](#ssh--client--host_config_entry): Creates a host entry to ssh_config
 * [`ssh::server::sshd_config_entry`](#ssh--server--sshd_config_entry): Manage a single ``sshd_config`` entry that is safe to declare from
 outside this module
+
+#### Private Defined types
+
+* `ssh::server::conf::setting`: Set one sshd keyword to the value `ssh::server::conf` manages
 
 ### Resource types
 
@@ -261,6 +267,16 @@ Data type: `Optional[Stdlib::Ensure::Service]`
 The `ensure` status of the `sshd` service.  Leave `undef` (the default)
 to leave the service unmanaged.  Setting either this or `$service_enable`
 causes the service (and its supporting resources) to be managed.
+
+When the service is managed, a change to the sshd configuration restarts
+it, but only after `sshd -t` accepts the new configuration.  Unless this
+is `stopped`, every Puppet run checks the configuration with `sshd -t`
+while sshd is running; if it is invalid, the run fails with the `sshd -t`
+error, sshd is not restarted and the running daemon keeps its old
+configuration.  The run keeps failing until the configuration is
+corrected.  A failed check does not keep Puppet from stopping or
+disabling sshd.  A stopped sshd (for example on a fresh node with no host
+keys yet) is not checked and is started normally.
 
 Default value: `undef`
 
@@ -1906,12 +1922,14 @@ A `$value` of `undef` is skipped entirely so that an unset class parameter
 declares no `sshd_config` resource (reduced blast radius: Puppet leaves that
 setting exactly as the package/admin left it).
 
-The entry is written to the file `ssh::sshd_config_target` returns for the
-key: a drop-in that sorts first on EL9+, so vendor and installer drop-ins
-cannot override it, or `/etc/ssh/sshd_config`.  The drop-in is declared only
-once something is written to it.
+The entry is declared through `ssh::server::conf::setting`, which writes it
+to the file `ssh::sshd_config_target` returns for the key.
 
-#### `ssh::add_sshd_config(String[1] $key, Any $value, Variant[Array[String[1]],Undef] $remove_keys, Array[Type[Catalogentry]] $resources_to_notify = [])`
+`ssh::server::conf` no longer calls this function: resources declared in a
+function are contained in `Class[main]` rather than in the calling class, so
+a subscription or ordering against the calling class does not reach them.
+
+#### `ssh::add_sshd_config(String[1] $key, Any $value, Variant[Array[String[1]],Undef] $remove_keys, Optional[Array[Type[Catalogentry]]] $resources_to_notify = undef)`
 
 Add a sshd_config entry if it has a value and is not in the remove list
 
@@ -1919,10 +1937,12 @@ A `$value` of `undef` is skipped entirely so that an unset class parameter
 declares no `sshd_config` resource (reduced blast radius: Puppet leaves that
 setting exactly as the package/admin left it).
 
-The entry is written to the file `ssh::sshd_config_target` returns for the
-key: a drop-in that sorts first on EL9+, so vendor and installer drop-ins
-cannot override it, or `/etc/ssh/sshd_config`.  The drop-in is declared only
-once something is written to it.
+The entry is declared through `ssh::server::conf::setting`, which writes it
+to the file `ssh::sshd_config_target` returns for the key.
+
+`ssh::server::conf` no longer calls this function: resources declared in a
+function are contained in `Class[main]` rather than in the calling class, so
+a subscription or ordering against the calling class does not reach them.
 
 Returns: `Nil`
 
@@ -1947,11 +1967,13 @@ compared case-insensitively
 
 ##### `resources_to_notify`
 
-Data type: `Array[Type[Catalogentry]]`
+Data type: `Optional[Array[Type[Catalogentry]]]`
 
 Catalog resources to notify when the sshd
-configuration has changed.  Defaults to none, since the `sshd` service is
-not managed unless service management is explicitly requested.
+configuration has changed.  When `undef`, `Service['sshd']` is notified if
+`ssh::server` manages the service, and nothing otherwise.  This is decided
+when the function is called, so `ssh::server` must already be evaluated
+for the service to be notified.  Pass `[]` to notify nothing.
 
 ### <a name="ssh--autokey"></a>`ssh::autokey`
 

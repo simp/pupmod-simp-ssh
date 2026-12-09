@@ -1,3 +1,20 @@
+* Tue Dec 08 2026 Steven Pritchard <steve@sicura.us> - 11.0.3
+- Fix sshd not restarting when a setting managed by `ssh::server::conf`
+  (`PermitRootLogin`, `AuthorizedKeysFile`, `Ciphers` and the other
+  `ssh::server::conf` keywords) changes while the `sshd` service is managed,
+  as it is under the `simp:defaults` profile. Since 9.0.0 the new settings
+  only took effect at the next restart or reboot. These settings are now
+  contained in `ssh::server::conf`, so ordering against
+  `Class['ssh::server::conf']` also applies to them
+- When the `sshd` service is managed, it is restarted only after `sshd -t`
+  accepts the new configuration. While sshd is running, every Puppet run
+  checks the configuration with `sshd -t`: an invalid configuration fails the
+  run with the `sshd -t` error and leaves the running daemon unchanged, and
+  later runs keep failing until it is corrected
+- `ssh::add_sshd_config` now notifies `Service['sshd']` by default when
+  `ssh::server` manages the service. Pass `[]` as `resources_to_notify` to
+  notify nothing
+
 * Fri Dec 04 2026 Steven Pritchard <steve@sicura.us> - 11.0.2
 - Allow puppet/augeasproviders_ssh 8.x
 

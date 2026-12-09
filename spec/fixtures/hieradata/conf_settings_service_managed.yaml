@@ -1,0 +1,8 @@
+---
+ssh::server::service_ensure: running
+ssh::server::service_enable: true
+ssh::server::conf::authorizedkeysfile: '/etc/ssh/local_keys/%u'
+ssh::server::conf::permitrootlogin: false
+ssh::server::conf::ciphers:
+  - aes256-ctr
+  - aes192-ctr

@@ -408,13 +408,13 @@ class ssh::server::conf (
 ) {
   assert_private()
 
-  # `sshd` service management is opt-in (see ssh::server).  The chroot/perms
-  # scaffolding is only declared when the service is managed; `getvar` reads the
-  # parent class's setting without erroring when it is absent.  sshd_config
-  # changes do not need an explicit `notify` here: when the service is managed,
-  # `ssh::server`'s `Service['sshd']` already subscribes to the whole
-  # `ssh::server::conf` class.
-  $_manage_service = (getvar('ssh::server::service_ensure') =~ NotUndef) or (getvar('ssh::server::service_enable') =~ NotUndef)
+  # `sshd` service management is opt-in (see ssh::server), which computes
+  # `$ssh::server::_manage_service` before including this class.  The
+  # chroot/perms scaffolding is only declared when the service is managed.
+  # sshd_config changes need no explicit `notify`: when the service is
+  # managed, `Service['sshd']` subscribes to this class, and every setting is
+  # declared inside it.
+  $_manage_service = $ssh::server::_manage_service
 
   # `Port` is only emitted when explicitly set, but the firewall/SELinux paths
   # still need a concrete port list to work with.
@@ -569,12 +569,8 @@ class ssh::server::conf (
     }
   }
 
-  ssh::add_sshd_config('AcceptEnv', $acceptenv, $remove_entries)
-  ssh::add_sshd_config('AllowGroups', $allowgroups, $remove_entries)
-  ssh::add_sshd_config('AllowUsers', $allowusers, $remove_entries)
   if $authorizedkeyscommand {
-    ssh::add_sshd_config('AuthorizedKeysCommand', $authorizedkeyscommand, $remove_entries)
-    ssh::add_sshd_config('AuthorizedKeysCommandUser', $authorizedkeyscommanduser, $remove_entries)
+    $_authorizedkeyscommand = $authorizedkeyscommand
   }
   elsif $sssd {
     if $ensure_sssd_packages {
@@ -588,48 +584,80 @@ class ssh::server::conf (
       ensure_packages($_sssd_packages)
     }
 
-    ssh::add_sshd_config('AuthorizedKeysCommand', '/usr/bin/sss_ssh_authorizedkeys', $remove_entries)
-    ssh::add_sshd_config('AuthorizedKeysCommandUser', $authorizedkeyscommanduser, $remove_entries)
+    $_authorizedkeyscommand = '/usr/bin/sss_ssh_authorizedkeys'
   }
   elsif $_use_ldap {
-    ssh::add_sshd_config('AuthorizedKeysCommand', '/usr/libexec/openssh/ssh-ldap-wrapper', $remove_entries)
-    ssh::add_sshd_config('AuthorizedKeysCommandUser', $authorizedkeyscommanduser, $remove_entries)
+    $_authorizedkeyscommand = '/usr/libexec/openssh/ssh-ldap-wrapper'
   }
-  if $manage_authorizedkeysfile {
-    ssh::add_sshd_config('AuthorizedKeysFile', $authorizedkeysfile, $remove_entries)
+  else {
+    $_authorizedkeyscommand = undef
   }
-  ssh::add_sshd_config('Banner', $banner, $remove_entries)
-  ssh::add_sshd_config('ChallengeResponseAuthentication', ssh::config_bool_translate($_challengeresponseauthentication), $remove_entries)
-  ssh::add_sshd_config('Ciphers', $ciphers, $remove_entries)
-  ssh::add_sshd_config('ClientAliveCountMax', $_clientalivecountmax, $remove_entries)
-  ssh::add_sshd_config('ClientAliveInterval', $_clientaliveinterval, $remove_entries)
-  ssh::add_sshd_config('Compression', ssh::config_bool_translate($compression), $remove_entries)
-  ssh::add_sshd_config('DenyGroups', $denygroups, $remove_entries)
-  ssh::add_sshd_config('DenyUsers', $denyusers, $remove_entries)
-  ssh::add_sshd_config('GSSAPIAuthentication', ssh::config_bool_translate($gssapiauthentication), $remove_entries)
-  ssh::add_sshd_config('HostbasedAuthentication', ssh::config_bool_translate($hostbasedauthentication), $remove_entries)
-  ssh::add_sshd_config('IgnoreRhosts', ssh::config_bool_translate($ignorerhosts), $remove_entries)
-  ssh::add_sshd_config('IgnoreUserKnownHosts', ssh::config_bool_translate($ignoreuserknownhosts), $remove_entries)
-  ssh::add_sshd_config('KerberosAuthentication', ssh::config_bool_translate($kerberosauthentication), $remove_entries)
-  ssh::add_sshd_config('KexAlgorithms', $kex_algorithms, $remove_entries)
-  ssh::add_sshd_config('ListenAddress', $listenaddress, $remove_entries)
-  ssh::add_sshd_config('LoginGraceTime', $_logingracetime, $remove_entries)
-  ssh::add_sshd_config('LogLevel', $ssh_loglevel, $remove_entries)
-  ssh::add_sshd_config('MACs', $macs, $remove_entries)
-  ssh::add_sshd_config('MaxAuthTries', $_maxauthtries, $remove_entries)
-  ssh::add_sshd_config('PasswordAuthentication', ssh::config_bool_translate($_passwordauthentication), $remove_entries)
-  ssh::add_sshd_config('PermitEmptyPasswords', ssh::config_bool_translate($permitemptypasswords), $remove_entries)
-  ssh::add_sshd_config('PermitRootLogin', ssh::config_bool_translate($permitrootlogin), $remove_entries)
-  ssh::add_sshd_config('PermitUserEnvironment', ssh::config_bool_translate($permituserenvironment), $remove_entries)
-  ssh::add_sshd_config('Port', $_port_value, $remove_entries)
-  ssh::add_sshd_config('PrintLastLog', ssh::config_bool_translate($printlastlog), $remove_entries)
-  ssh::add_sshd_config('Protocol', $_protocol, $remove_entries)
-  ssh::add_sshd_config('RhostsRSAAuthentication', ssh::config_bool_translate($rhostsrsaauthentication), $remove_entries)
-  ssh::add_sshd_config('StrictModes', ssh::config_bool_translate($strictmodes), $remove_entries)
-  ssh::add_sshd_config('SyslogFacility', $syslogfacility, $remove_entries)
-  ssh::add_sshd_config('UsePAM', ssh::config_bool_translate($_usepam), $remove_entries)
-  ssh::add_sshd_config('UsePrivilegeSeparation', ssh::config_bool_translate($useprivilegeseparation), $remove_entries)
-  ssh::add_sshd_config('X11Forwarding', ssh::config_bool_translate($x11forwarding), $remove_entries)
+
+  $_authorizedkeyscommanduser = $_authorizedkeyscommand ? {
+    undef   => undef,
+    default => $authorizedkeyscommanduser,
+  }
+
+  $_authorizedkeysfile = $manage_authorizedkeysfile ? {
+    true    => $authorizedkeysfile,
+    default => undef,
+  }
+
+  # Every keyword this class manages, with the value to write.  An `undef`
+  # value leaves the keyword exactly as it is on the system.
+  $_settings = {
+    'AcceptEnv'                       => $acceptenv,
+    'AllowGroups'                     => $allowgroups,
+    'AllowUsers'                      => $allowusers,
+    'AuthorizedKeysCommand'           => $_authorizedkeyscommand,
+    'AuthorizedKeysCommandUser'       => $_authorizedkeyscommanduser,
+    'AuthorizedKeysFile'              => $_authorizedkeysfile,
+    'Banner'                          => $banner,
+    'ChallengeResponseAuthentication' => ssh::config_bool_translate($_challengeresponseauthentication),
+    'Ciphers'                         => $ciphers,
+    'ClientAliveCountMax'             => $_clientalivecountmax,
+    'ClientAliveInterval'             => $_clientaliveinterval,
+    'Compression'                     => ssh::config_bool_translate($compression),
+    'DenyGroups'                      => $denygroups,
+    'DenyUsers'                       => $denyusers,
+    'GSSAPIAuthentication'            => ssh::config_bool_translate($gssapiauthentication),
+    'HostbasedAuthentication'         => ssh::config_bool_translate($hostbasedauthentication),
+    'IgnoreRhosts'                    => ssh::config_bool_translate($ignorerhosts),
+    'IgnoreUserKnownHosts'            => ssh::config_bool_translate($ignoreuserknownhosts),
+    'KerberosAuthentication'          => ssh::config_bool_translate($kerberosauthentication),
+    'KexAlgorithms'                   => $kex_algorithms,
+    'ListenAddress'                   => $listenaddress,
+    'LoginGraceTime'                  => $_logingracetime,
+    'LogLevel'                        => $ssh_loglevel,
+    'MACs'                            => $macs,
+    'MaxAuthTries'                    => $_maxauthtries,
+    'PasswordAuthentication'          => ssh::config_bool_translate($_passwordauthentication),
+    'PermitEmptyPasswords'            => ssh::config_bool_translate($permitemptypasswords),
+    'PermitRootLogin'                 => ssh::config_bool_translate($permitrootlogin),
+    'PermitUserEnvironment'           => ssh::config_bool_translate($permituserenvironment),
+    'Port'                            => $_port_value,
+    'PrintLastLog'                    => ssh::config_bool_translate($printlastlog),
+    'Protocol'                        => $_protocol,
+    'RhostsRSAAuthentication'         => ssh::config_bool_translate($rhostsrsaauthentication),
+    'StrictModes'                     => ssh::config_bool_translate($strictmodes),
+    'SyslogFacility'                  => $syslogfacility,
+    'UsePAM'                          => ssh::config_bool_translate($_usepam),
+    'UsePrivilegeSeparation'          => ssh::config_bool_translate($useprivilegeseparation),
+    'X11Forwarding'                   => ssh::config_bool_translate($x11forwarding),
+  }
+
+  # sshd keywords are case-insensitive, as is the sshd_config type's matching.
+  $_remove_keys = pick($remove_entries, []).map |$k| { downcase($k) }
+
+  # Declared here, not through a function, so every setting is contained in
+  # this class (see ssh::server::conf::setting).
+  $_settings.each |$key, $value| {
+    if ($value =~ NotUndef) and !(downcase($key) in $_remove_keys) {
+      ssh::server::conf::setting { $key:
+        value => $value,
+      }
+    }
+  }
 
   # Custom manipulation
   if $custom_entries {

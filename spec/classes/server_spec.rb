@@ -51,13 +51,37 @@ shared_examples_for 'a managed ssh server' do |os_facts|
     )
   }
 
+  # A refresh restarts sshd only if `sshd -t` accepts the new configuration.
+  it {
+    is_expected.to contain_service('sshd')
+      .with_restart('/usr/sbin/sshd -t && /usr/bin/systemctl restart sshd')
+      .that_subscribes_to('Class[ssh::server::conf]')
+  }
+
+  # While sshd runs, every run checks the configuration, after the settings
+  # and host keys it reads.  The service must not depend on the check, or a
+  # failed check would keep Puppet from stopping or disabling sshd.
+  it {
+    is_expected.to contain_exec('sshd -t')
+      .with(
+        command: '/usr/sbin/sshd -t',
+        onlyif: '/usr/bin/systemctl is-active --quiet sshd',
+        unless: '/usr/sbin/sshd -t',
+      )
+      .that_requires('Class[ssh::server::conf]')
+  }
+
+  it { is_expected.not_to contain_exec('sshd -t').with_refreshonly(true) }
+  it { is_expected.not_to contain_exec('sshd -t').that_comes_before('Service[sshd]') }
+  it { is_expected.not_to contain_service('sshd').that_requires('Exec[sshd -t]') }
+
   os_facts[:ssh_host_keys].each do |host_key|
     it {
       is_expected.to create_file(host_key).with(
         owner: 'root',
         group: 'root',
         mode: '0600',
-      )
+      ).that_comes_before('Exec[sshd -t]')
     }
 
     it {
@@ -114,6 +138,16 @@ describe 'ssh::server' do
           it { is_expected.to contain_file('/etc/ssh/sshd_config').that_requires('Package[openssh-server]') }
         end
 
+        # Stopping sshd needs no check, and must work while the
+        # configuration is invalid.
+        context 'with service_ensure => stopped' do
+          let(:params) { { service_ensure: 'stopped' } }
+
+          it { is_expected.to compile.with_all_deps }
+          it { is_expected.to contain_service('sshd').with_ensure('stopped') }
+          it { is_expected.not_to contain_exec('sshd -t') }
+        end
+
         context 'with service management and ldap => true' do
           # conf params are supplied via Hiera (APL); a resource-style
           # declaration of the private conf class trips assert_private.
@@ -165,7 +199,7 @@ describe 'ssh::server' do
               source: 'file:///etc/pki/simp_apps/sshd/x509/private/foo.example.com.pem',
               subscribe: 'Pki::Copy[sshd]',
               notify: ['Exec[gensshpub]', 'Service[sshd]'],
-            )
+            ).that_comes_before('Exec[sshd -t]')
           }
           it {
             is_expected.to create_file('/etc/ssh/ssh_host_rsa_key.pub').with(

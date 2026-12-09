@@ -1,0 +1,9 @@
+---
+compliance_engine::enforcement:
+  - simp:defaults
+# A site sshd_config entry alongside the profile.
+ssh::server::conf::sshd_config_entries:
+  'gitlab AuthorizedKeysFile':
+    key: AuthorizedKeysFile
+    condition: 'User git'
+    value: '/var/opt/gitlab/.ssh/authorized_keys'
