@@ -25,6 +25,23 @@ describe 'ssh::client' do
         it { is_expected.to create_ssh__client__host_config_entry('*') }
         it { is_expected.to contain_file('/etc/ssh/ssh_config').that_requires('Package[openssh-clients]') }
         it { is_expected.to contain_file('/etc/ssh/ssh_known_hosts') }
+        it { is_expected.to create_ssh__client__host_config_entry('*').with_ciphers(nil).with_macs(nil) }
+        it { is_expected.not_to contain_ssh_config('zzzz98_st____Ciphers') }
+        it { is_expected.not_to contain_ssh_config('zzzz98_st____MACs') }
+      end
+
+      context 'with add_default_entry and the default entry algorithms set' do
+        let(:params) do
+          {
+            add_default_entry: true,
+            default_entry_ciphers: ['aes256-gcm@openssh.com'],
+            default_entry_macs: 'absent',
+          }
+        end
+
+        it { is_expected.to compile.with_all_deps }
+        it { is_expected.to contain_ssh_config('zzzz98_st____Ciphers').with_value(['aes256-gcm@openssh.com']).with_host('*') }
+        it { is_expected.to contain_ssh_config('zzzz98_st____MACs').with_ensure('absent').with_host('*') }
       end
 
       context 'with ssh_config_entries' do

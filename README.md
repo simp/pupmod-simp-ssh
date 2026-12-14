@@ -11,6 +11,7 @@
 <!-- vim-markdown-toc GFM -->
 
 * [Module Description](#module-description)
+* [Breaking changes in 12.0.0](#breaking-changes-in-1200)
 * [Breaking changes in 11.0.0](#breaking-changes-in-1100)
 * [Breaking changes in 10.0.0](#breaking-changes-in-1000)
 * [Breaking changes in 9.0.0](#breaking-changes-in-900)
@@ -44,6 +45,36 @@
 ## Module Description
 
 Manages the SSH Client and Server
+
+## Breaking changes in 12.0.0
+
+The client and the `simp:defaults` profile no longer set `Ciphers`, `MACs` or
+`KexAlgorithms`; the system crypto policy decides them, as it does for the
+rest of the system.
+
+* `ssh::client::host_config_entry` writes `Ciphers` and `MACs` only when
+  `ciphers` or `macs` is set.  It no longer falls back to built-in lists, which
+  took precedence over the crypto policy for every host the entry matched and,
+  in FIPS mode, offered `hmac-sha1` and left out the SHA-512, ETM and AES-GCM
+  algorithms the `FIPS` policy allows.  An empty list is no longer accepted.
+  Set `'absent'` to remove a line an earlier release wrote.
+* The default `Host *` entry takes its values from the new
+  `ssh::client::default_entry_ciphers` and `ssh::client::default_entry_macs`.
+  The `simp:defaults` profile sets both to `'absent'`, so on a site that
+  enforces it the lists earlier releases wrote to `Host *` are removed.  To
+  keep fixed lists, set those two parameters in your own Hiera.
+* The `simp:defaults` profile no longer sets `ssh::server::conf::ciphers`,
+  `macs` or `kex_algorithms`.  Those values never took effect: on EL8, sshd is
+  started with the crypto policy's algorithms on its command line, and on EL9
+  and later a vendor drop-in that sshd reads first sets them.  Lines earlier
+  releases wrote to `/etc/ssh/sshd_config` are left in place and still have no
+  effect.
+* The `ssh::client::params` cipher and MAC lists are removed.
+
+To restrict algorithms, use a crypto sub-policy (for example through
+`simp/crypto_policy`).  A sub-policy applies to sshd, the ssh client and every
+other library that follows the policy, and keeps post-quantum key exchange
+where the release offers it.
 
 ## Breaking changes in 11.0.0
 
@@ -130,7 +161,7 @@ There are **two ways to restore the previous behavior**:
    ```
 
    This is opinionated for SIMP sites: it manages the service, re-applies the
-   hardening defaults and FIPS-aware crypto, and **re-enables** the SIMP
+   hardening defaults, and **re-enables** the SIMP
    integrations (firewall, PKI, rngd). Site Hiera outranks the
    profile, so to get "old behavior, but safer" enable the profile and then
    override the individual keys you care about (e.g.
@@ -481,41 +512,31 @@ Note: including `ssh::client` directly would still manage the SSH client
 
 ### Managing SSH ciphers
 
+The system crypto policy chooses the ciphers, MACs and key exchange
+algorithms for both sshd and the client, including in [FIPS mode][fips_mode].
+The module leaves them to the policy unless you set them.  To restrict
+algorithms everywhere, use a crypto sub-policy (for example through
+`simp/crypto_policy`) rather than sshd or client settings.
+
 #### Server ciphers
 
-As of 9.0.0, the server classes no longer auto-select ciphers: when
-`ssh::server::conf::ciphers`, `ssh::server::conf::macs`, or
-`ssh::server::conf::kex_algorithms` are unset, no corresponding `sshd_config`
-line is managed and the OpenSSH/crypto-policy defaults apply. (The old
-FIPS/version auto-detection and the `ssh::server::conf::fips`,
-`enable_fallback_ciphers`, and `fallback_ciphers` parameters were removed —
-see [Breaking changes in 9.0.0](#breaking-changes-in-900).)
-
-To manage them, either set the parameters explicitly:
-
-```yaml
-ssh::server::conf::ciphers:
-  - aes256-gcm@openssh.com
-  - aes128-gcm@openssh.com
-  - aes256-ctr
-  - aes192-ctr
-  - aes128-ctr
-```
-
-or enable the `simp:defaults` profile, which supplies the strong, FIPS-aware
-cipher/MAC/key-exchange sets the module used to auto-detect (the profile
-selects the FIPS or non-FIPS variant based on the node's [FIPS
-mode][fips_mode] via a `fips_enabled` confine).
+`ssh::server::conf::ciphers`, `ssh::server::conf::macs` and
+`ssh::server::conf::kex_algorithms` are unset by default, and no
+`sshd_config` line is managed for them.  When set, they are written to
+`/etc/ssh/sshd_config`, where the crypto policy overrides them on EL8 (through
+the sshd command line) and on EL9 and later (through a vendor drop-in that
+sshd reads first).
 
 #### Client ciphers
 
-When the default `Host *` entry is managed (`ssh::client::add_default_entry:
-true`, or any `ssh::client::host_config_entry`), the client ciphers in
-`/etc/ssh/ssh_config` are configured to strong ciphers that are recommended
-for use.
+`ssh::client::host_config_entry` writes `Ciphers` and `MACs` only when its
+`ciphers` or `macs` parameter is set, and the values apply only to the hosts
+the entry matches.  For the default `Host *` entry, use
+`ssh::client::default_entry_ciphers` and `ssh::client::default_entry_macs`.
+Set any of these to `'absent'` to remove a line an earlier release wrote.
 
-If you need to connect to a system that does not support these ciphers but uses
-older or weaker ciphers, you should either:
+If you need to connect to a system that only supports older or weaker
+algorithms, either:
   - Manage an entry for that specific host using an additional
     `ssh::client::host_config_entry`, or:
   - Connect to the client with custom ciphers specified by the command line
@@ -524,9 +545,8 @@ older or weaker ciphers, you should either:
       cipher`.
     * See the [ssh man pages][ssh_man] for further information.
 
-Either of the choices above are preferable to weakening the system-wide
-client settings unecessarily.
-
+Either of the choices above is preferable to weakening the system-wide
+client settings unnecessarily.
 
 ### Managing ssh_authorized_keys
 

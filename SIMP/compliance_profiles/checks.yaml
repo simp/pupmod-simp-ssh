@@ -25,6 +25,19 @@ checks:
     settings:
       parameter: ssh::client::add_default_entry
       value: true
+  # Releases before 12.0.0 wrote fixed Ciphers/MACs lists to the `Host *`
+  # entry, which took precedence over the system crypto policy (and offered
+  # hmac-sha1 in FIPS mode).  Remove them so the policy decides.
+  simp:defaults.ssh.client_default_entry_ciphers:
+    type: puppet-class-parameter
+    settings:
+      parameter: ssh::client::default_entry_ciphers
+      value: absent
+  simp:defaults.ssh.client_default_entry_macs:
+    type: puppet-class-parameter
+    settings:
+      parameter: ssh::client::default_entry_macs
+      value: absent
   simp:defaults.ssh.client_rngd:
     type: puppet-class-parameter
     settings:
@@ -205,73 +218,11 @@ checks:
       parameter: ssh::server::conf::pki
       value: simp
 
-  # --- Crypto: FIPS-aware values carried by the profile via `confine` ---
-  # (the module no longer auto-detects FIPS; enforcement supplies the value)
-  simp:defaults.ssh.ciphers.non_fips:
-    type: puppet-class-parameter
-    settings:
-      parameter: ssh::server::conf::ciphers
-      value:
-        - 'aes256-gcm@openssh.com'
-        - 'aes128-gcm@openssh.com'
-        - aes256-ctr
-        - aes192-ctr
-        - aes128-ctr
-    confine:
-      fips_enabled: false
-  simp:defaults.ssh.ciphers.fips:
-    type: puppet-class-parameter
-    settings:
-      parameter: ssh::server::conf::ciphers
-      value:
-        - aes256-ctr
-        - aes192-ctr
-        - aes128-ctr
-    confine:
-      fips_enabled: true
-  simp:defaults.ssh.macs.non_fips:
-    type: puppet-class-parameter
-    settings:
-      parameter: ssh::server::conf::macs
-      value:
-        - 'hmac-sha2-512-etm@openssh.com'
-        - 'hmac-sha2-256-etm@openssh.com'
-        - hmac-sha2-512
-        - hmac-sha2-256
-    confine:
-      fips_enabled: false
-  simp:defaults.ssh.macs.fips:
-    type: puppet-class-parameter
-    settings:
-      parameter: ssh::server::conf::macs
-      value:
-        - hmac-sha2-256
-        - hmac-sha1
-    confine:
-      fips_enabled: true
-  simp:defaults.ssh.kex_algorithms.non_fips:
-    type: puppet-class-parameter
-    settings:
-      parameter: ssh::server::conf::kex_algorithms
-      value:
-        - 'curve25519-sha256@libssh.org'
-        - ecdh-sha2-nistp521
-        - ecdh-sha2-nistp384
-        - ecdh-sha2-nistp256
-        - diffie-hellman-group-exchange-sha256
-    confine:
-      fips_enabled: false
-  simp:defaults.ssh.kex_algorithms.fips:
-    type: puppet-class-parameter
-    settings:
-      parameter: ssh::server::conf::kex_algorithms
-      value:
-        - ecdh-sha2-nistp521
-        - ecdh-sha2-nistp384
-        - ecdh-sha2-nistp256
-        - diffie-hellman-group-exchange-sha256
-    confine:
-      fips_enabled: true
+  # No Ciphers/MACs/KexAlgorithms checks for sshd: the system crypto policy
+  # sets them on every supported release (EL8 through `$CRYPTO_POLICY` on
+  # the sshd command line, EL9+ through a vendor drop-in that comes first),
+  # so values here would have no effect.  Restrict algorithms with a crypto
+  # sub-policy (simp/crypto_policy) instead.
 
   # NOTE: no `useprivilegeseparation` check.  The option only existed on
   # openssh < 7.5 (EL7), which this module no longer supports; on every

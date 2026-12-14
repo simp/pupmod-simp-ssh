@@ -10,6 +10,15 @@
 # @param add_default_entry Set this if you wish to automatically
 #   have the '*' Host entry set up with some sane defaults.
 #
+# @param default_entry_ciphers
+#   `ciphers` for the default `Host *` entry (see
+#   `ssh::client::host_config_entry`).  Only used with `$add_default_entry`.
+#   `undef` leaves `Ciphers` to the system crypto policy, and `'absent'`
+#   removes a `Ciphers` line an earlier release wrote to that entry.
+#
+# @param default_entry_macs
+#   `macs` for the default `Host *` entry, like `$default_entry_ciphers`.
+#
 # @param fips If set or FIPS is already enabled, adjust for FIPS mode.
 #
 # @param haveged
@@ -55,12 +64,14 @@
 # @author https://github.com/simp/pupmod-simp-ssh/graphs/contributors
 #
 class ssh::client (
-  Boolean                                  $add_default_entry  = false,
-  Boolean                                  $haveged            = false,
-  Boolean                                  $rngd               = false,
-  Boolean                                  $fips               = false,
-  String                                   $package_ensure     = 'installed',
-  Hash[String[1],Hash[String[1],NotUndef]] $ssh_config_entries = {},
+  Boolean                                               $add_default_entry     = false,
+  Boolean                                               $haveged               = false,
+  Boolean                                               $rngd                  = false,
+  Boolean                                               $fips                  = false,
+  Optional[Variant[Array[String[1],1], Enum['absent']]] $default_entry_ciphers = undef,
+  Optional[Variant[Array[String[1],1], Enum['absent']]] $default_entry_macs    = undef,
+  String                                                $package_ensure        = 'installed',
+  Hash[String[1],Hash[String[1],NotUndef]]              $ssh_config_entries    = {},
 ) {
   simplib::assert_metadata( $module_name )
 
@@ -69,7 +80,10 @@ class ssh::client (
   }
 
   if $add_default_entry {
-    ssh::client::host_config_entry { '*': }
+    ssh::client::host_config_entry { '*':
+      ciphers => $default_entry_ciphers,
+      macs    => $default_entry_macs,
+    }
 
     file { '/etc/ssh/ssh_config':
       owner                   => 'root',

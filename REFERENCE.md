@@ -137,6 +137,8 @@ restore the pre-9.0.0 behavior.
 The following parameters are available in the `ssh::client` class:
 
 * [`add_default_entry`](#-ssh--client--add_default_entry)
+* [`default_entry_ciphers`](#-ssh--client--default_entry_ciphers)
+* [`default_entry_macs`](#-ssh--client--default_entry_macs)
 * [`fips`](#-ssh--client--fips)
 * [`haveged`](#-ssh--client--haveged)
 * [`rngd`](#-ssh--client--rngd)
@@ -151,6 +153,25 @@ Set this if you wish to automatically
 have the '*' Host entry set up with some sane defaults.
 
 Default value: `false`
+
+##### <a name="-ssh--client--default_entry_ciphers"></a>`default_entry_ciphers`
+
+Data type: `Optional[Variant[Array[String[1],1], Enum['absent']]]`
+
+`ciphers` for the default `Host *` entry (see
+`ssh::client::host_config_entry`).  Only used with `$add_default_entry`.
+`undef` leaves `Ciphers` to the system crypto policy, and `'absent'`
+removes a `Ciphers` line an earlier release wrote to that entry.
+
+Default value: `undef`
+
+##### <a name="-ssh--client--default_entry_macs"></a>`default_entry_macs`
+
+Data type: `Optional[Variant[Array[String[1],1], Enum['absent']]]`
+
+`macs` for the default `Host *` entry, like `$default_entry_ciphers`.
+
+Default value: `undef`
 
 ##### <a name="-ssh--client--fips"></a>`fips`
 
@@ -1148,12 +1169,16 @@ Default value: `'3des'`
 
 ##### <a name="-ssh--client--host_config_entry--ciphers"></a>`ciphers`
 
-Data type: `Optional[Array[String]]`
+Data type: `Optional[Variant[Array[String[1],1], Enum['absent']]]`
 
-Specifies the ciphers allowed for protocol version 2 in
-order of preference. When unset, a strong set of ciphers is
-automatically selected by this class, taking into account whether
-the server is in FIPS mode.
+The ciphers allowed for protocol version 2, in order of preference.
+
+* `undef` (the default): no `Ciphers` line is managed for this host, so
+  the system crypto policy decides (including in FIPS mode).  A line an
+  earlier run wrote stays in place.
+* A list: written as this host's `Ciphers`, replacing the crypto
+  policy's list for the hosts the entry matches.
+* `'absent'`: removes this host's `Ciphers` line.
 
 Default value: `undef`
 
@@ -1462,12 +1487,16 @@ Default value: `'INFO'`
 
 ##### <a name="-ssh--client--host_config_entry--macs"></a>`macs`
 
-Data type: `Optional[Array[String]]`
+Data type: `Optional[Variant[Array[String[1],1], Enum['absent']]]`
 
-Specifies the MAC (message authentication code) algorithms
-in order of preference.  When unset, a strong set of algorithms is
-automatically selected by this class, taking into account whether
-the server is in FIPS mode.
+The MAC (message authentication code) algorithms, in order of preference.
+
+* `undef` (the default): no `MACs` line is managed for this host, so the
+  system crypto policy decides (including in FIPS mode).  A line an
+  earlier run wrote stays in place.
+* A list: written as this host's `MACs`, replacing the crypto policy's
+  list for the hosts the entry matches.
+* `'absent'`: removes this host's `MACs` line.
 
 Default value: `undef`
 

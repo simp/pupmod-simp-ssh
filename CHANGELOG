@@ -1,3 +1,20 @@
+* Mon Dec 14 2026 Steven Pritchard <steve@sicura.us> - 12.0.0
+- BREAKING: `ssh::client::host_config_entry` no longer writes built-in
+  `Ciphers` and `MACs` lists when `ciphers` or `macs` is unset; the system
+  crypto policy decides them.  The built-in lists overrode the policy and, in
+  FIPS mode, offered `hmac-sha1` and left out algorithms the `FIPS` policy
+  allows.  An empty list is no longer accepted, and `'absent'` removes the
+  line.  The `ssh::client::params` cipher and MAC lists are removed
+- Add `ssh::client::default_entry_ciphers` and
+  `ssh::client::default_entry_macs` for the default `Host *` entry
+- BREAKING: the `simp:defaults` profile sets both to `'absent'`, removing the
+  lists earlier releases wrote to `Host *`.  Set them in site Hiera to keep
+  fixed lists
+- BREAKING: the `simp:defaults` profile no longer sets
+  `ssh::server::conf::ciphers`, `macs` or `kex_algorithms`.  The system crypto
+  policy overrides `sshd_config` for these on EL8, EL9 and EL10, so the values
+  never took effect.  Use a crypto sub-policy to restrict algorithms
+
 * Tue Dec 08 2026 Steven Pritchard <steve@sicura.us> - 11.0.3
 - Fix sshd not restarting when a setting managed by `ssh::server::conf`
   (`PermitRootLogin`, `AuthorizedKeysFile`, `Ciphers` and the other

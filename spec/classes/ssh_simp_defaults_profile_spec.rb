@@ -26,7 +26,7 @@ end
 
 # Proves that enabling the bundled `simp:defaults` compliance_engine profile
 # restores the pre-9.0.0 behavior of `include ssh` (service management,
-# hardening defaults, FIPS-aware crypto, and the SIMP integrations).
+# hardening defaults, client algorithm cleanup, and the SIMP integrations).
 describe 'ssh' do
   let(:hiera_config) do
     File.expand_path('../fixtures/hieradata/hiera_compliance_engine.yaml', __dir__)
@@ -71,12 +71,12 @@ describe 'ssh' do
         it { is_expected.to contain_sshd_config('X11Forwarding').with_value('no') }
         it { is_expected.to contain_sshd_config_subsystem('sftp') }
 
-        # Non-FIPS crypto restored
-        it {
-          is_expected.to contain_sshd_config('Ciphers').with_value(
-            ['aes256-gcm@openssh.com', 'aes128-gcm@openssh.com', 'aes256-ctr', 'aes192-ctr', 'aes128-ctr'],
-          )
-        }
+        # Algorithms are left to the system crypto policy
+        ['Ciphers', 'MACs', 'KexAlgorithms'].each do |key|
+          it { is_expected.not_to contain_sshd_config(key) }
+        end
+        it { is_expected.to contain_ssh_config('zzzz98_st____Ciphers').with_ensure('absent') }
+        it { is_expected.to contain_ssh_config('zzzz98_st____MACs').with_ensure('absent') }
 
         # Client default Host entry restored
         it { is_expected.to create_ssh__client__host_config_entry('*') }
@@ -108,13 +108,11 @@ describe 'ssh' do
     end
 
     it { is_expected.to compile.with_all_deps }
-    it { is_expected.to contain_sshd_config('Ciphers').with_value(['aes256-ctr', 'aes192-ctr', 'aes128-ctr']) }
-    it { is_expected.to contain_sshd_config('MACs').with_value(['hmac-sha2-256', 'hmac-sha1']) }
-    it {
-      is_expected.to contain_sshd_config('KexAlgorithms').with_value(
-        ['ecdh-sha2-nistp521', 'ecdh-sha2-nistp384', 'ecdh-sha2-nistp256', 'diffie-hellman-group-exchange-sha256'],
-      )
-    }
+    ['Ciphers', 'MACs', 'KexAlgorithms'].each do |key|
+      it { is_expected.not_to contain_sshd_config(key) }
+    end
+    it { is_expected.to contain_ssh_config('zzzz98_st____Ciphers').with_ensure('absent') }
+    it { is_expected.to contain_ssh_config('zzzz98_st____MACs').with_ensure('absent') }
   end
 
   context 'with an explicit site override on top of the profile' do
