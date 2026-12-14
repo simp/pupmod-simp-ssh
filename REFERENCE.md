@@ -10,6 +10,7 @@
 * [`ssh::authorized_keys`](#ssh--authorized_keys): Add `ssh_authorized_keys` via hiera in a loop
 * [`ssh::client`](#ssh--client): Sets up a ssh client and creates /etc/ssh/ssh_config.
 * [`ssh::client::params`](#ssh--client--params): Default parameters for the SSH client
+* [`ssh::crypto_policy`](#ssh--crypto_policy): Applies the system crypto policy through `simp/crypto_policy`
 * [`ssh::server`](#ssh--server): Sets up a ssh server and starts sshd.
 * [`ssh::server::conf`](#ssh--server--conf): Sets up sshd_config and adds an iptables rule if iptables is being used.
 
@@ -252,6 +253,45 @@ Default value: `{}`
 ### <a name="ssh--client--params"></a>`ssh::client::params`
 
 Default parameters for the SSH client
+
+### <a name="ssh--crypto_policy"></a>`ssh::crypto_policy`
+
+SSH algorithms are chosen by the system crypto policy.  To restrict them,
+use a crypto sub-policy rather than `Ciphers`, `MACs` or `KexAlgorithms`
+lines, which on the server have no effect while sshd follows the policy.
+
+This class only includes `crypto_policy` when `$manage` is set.  The
+sub-policy itself comes from `crypto_policy::custom_subpolicies` in Hiera.
+The `simp:defaults` profile sets both, adding the `SIMP-SSH` sub-policy:
+
+```
+cipher@SSH = -AES-256-CBC -AES-192-CBC -AES-128-CBC -3DES-CBC
+mac@SSH = -HMAC-SHA1 -UMAC-128 -UMAC-64
+hash@SSH = -SHA1
+```
+
+It removes CBC ciphers, SHA-1 and UMAC MACs and SHA-1 key exchange from
+sshd and the ssh client, keeping everything else the policy enables
+(including post-quantum key exchange).
+
+When `ssh::server` manages the `sshd` service, a change to the policy
+restarts it, because sshd reads the policy only at startup.
+
+#### Parameters
+
+The following parameters are available in the `ssh::crypto_policy` class:
+
+* [`manage`](#-ssh--crypto_policy--manage)
+
+##### <a name="-ssh--crypto_policy--manage"></a>`manage`
+
+Data type: `Boolean`
+
+Include `crypto_policy`, which manages `/etc/crypto-policies/config` and
+applies its `custom_subpolicies` and `subpolicies`.  `simp/crypto_policy`
+is an optional dependency and must be installed separately.
+
+Default value: `false`
 
 ### <a name="ssh--server"></a>`ssh::server`
 

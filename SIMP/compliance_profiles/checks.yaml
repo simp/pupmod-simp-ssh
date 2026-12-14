@@ -222,8 +222,26 @@ checks:
   # No Ciphers/MACs/KexAlgorithms checks for sshd: the system crypto policy
   # sets them on every supported release (EL8 through `$CRYPTO_POLICY` on
   # the sshd command line, EL9+ through a vendor drop-in that comes first),
-  # so values here would have no effect.  Restrict algorithms with a crypto
-  # sub-policy (simp/crypto_policy) instead.
+  # so values here would have no effect.  The algorithms earlier releases
+  # excluded are removed with the SIMP-SSH crypto sub-policy instead, for
+  # sshd and the client alike.
+  simp:defaults.ssh.crypto_policy:
+    type: puppet-class-parameter
+    settings:
+      parameter: ssh::crypto_policy::manage
+      value: true
+  simp:defaults.ssh.crypto_subpolicy:
+    type: puppet-class-parameter
+    settings:
+      parameter: crypto_policy::custom_subpolicies
+      value:
+        SIMP-SSH:
+          content: |
+            # SSH algorithms SIMP excludes: CBC ciphers, SHA-1 and UMAC MACs,
+            # and SHA-1 key exchange.  Managed by Puppet (pupmod-simp-ssh).
+            cipher@SSH = -AES-256-CBC -AES-192-CBC -AES-128-CBC -3DES-CBC
+            mac@SSH = -HMAC-SHA1 -UMAC-128 -UMAC-64
+            hash@SSH = -SHA1
 
   # NOTE: no `useprivilegeseparation` check.  The option only existed on
   # openssh < 7.5 (EL7), which this module no longer supports; on every

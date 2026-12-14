@@ -16,6 +16,12 @@
   follows the system crypto policy these values have no effect.  A site that
   opted sshd out of the policy should set them in its own Hiera.  Use a crypto
   sub-policy to restrict algorithms
+- Add `ssh::crypto_policy`, which includes `crypto_policy` from the optional
+  `simp/crypto_policy` module (4.0.0 or later) when `manage` is set, and
+  restarts a managed sshd when the policy changes
+- The `simp:defaults` profile enables it and adds the `SIMP-SSH` crypto
+  sub-policy, which removes CBC ciphers, SHA-1 and UMAC MACs and SHA-1 key
+  exchange from sshd and the ssh client
 
 * Tue Dec 08 2026 Steven Pritchard <steve@sicura.us> - 11.0.3
 - Fix sshd not restarting when a setting managed by `ssh::server::conf`

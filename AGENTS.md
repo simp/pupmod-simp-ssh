@@ -112,7 +112,9 @@ server stack.
   ciphers, MACs or key exchanges, in FIPS mode or otherwise. A client `Host`
   block that sets them overrides the policy for the hosts it matches, so only
   write them when a parameter asks for it. Restrict algorithms with a crypto
-  sub-policy (`simp/crypto_policy`).
+  sub-policy: `ssh::crypto_policy` includes `crypto_policy`, and the
+  `simp:defaults` profile supplies the `SIMP-SSH` sub-policy through
+  `crypto_policy::custom_subpolicies`.
 - **`sshd_config` is managed entry-by-entry, not as a whole file.** Config lines
   are individual `sshd_config` resources from `augeasproviders_ssh`; the
   docstring notes you *can* set `sshd` variables via Augeas outside this class.

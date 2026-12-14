@@ -13,9 +13,11 @@
 # key) rather than restoring anything.  `GSSAPIAuthentication` is deliberately
 # left unmanaged (the old default was IPA-aware; see checks.yaml).
 #
-# One deliberate difference from the old behavior: the profile removes the
-# `Ciphers`/`MACs` lines earlier releases wrote to client `Host` entries
-# (they overrode the system crypto policy), and sets no sshd algorithm lists.
+# One deliberate difference from the old behavior: algorithms are restricted
+# with the SIMP-SSH crypto sub-policy (through simp/crypto_policy) instead of
+# fixed lists.  The profile removes the `Ciphers`/`MACs` lines earlier
+# releases wrote to client `Host` entries (they overrode the system crypto
+# policy) and sets no sshd algorithm lists.
 #
 # Site Hiera outranks this profile, so a site can enable it and override
 # individual keys (e.g. `ssh::server::conf::pki: false`) for an "old
@@ -27,6 +29,8 @@ profiles:
       simp:defaults.ssh.service_ensure: true
       simp:defaults.ssh.service_enable: true
       simp:defaults.ssh.add_default_entry: true
+      simp:defaults.ssh.crypto_policy: true
+      simp:defaults.ssh.crypto_subpolicy: true
       simp:defaults.ssh.client_ciphers: true
       simp:defaults.ssh.client_macs: true
       simp:defaults.ssh.client_rngd: true

@@ -78,6 +78,15 @@ describe 'ssh' do
         it { is_expected.to contain_ssh_config('zzzz98_st____Ciphers').with_ensure('absent') }
         it { is_expected.to contain_ssh_config('zzzz98_st____MACs').with_ensure('absent') }
 
+        # ...restricted with the SIMP-SSH sub-policy instead
+        it { is_expected.to contain_class('crypto_policy') }
+        it 'adds the SIMP-SSH sub-policy' do
+          content = catalogue.resource('Class', 'crypto_policy')[:custom_subpolicies]['SIMP-SSH']['content']
+          expect(content).to include('cipher@SSH = -AES-256-CBC -AES-192-CBC -AES-128-CBC -3DES-CBC')
+          expect(content).to include('mac@SSH = -HMAC-SHA1 -UMAC-128 -UMAC-64')
+          expect(content).to include('hash@SSH = -SHA1')
+        end
+
         # Client default Host entry restored
         it { is_expected.to create_ssh__client__host_config_entry('*') }
         it { is_expected.to contain_file('/etc/ssh/ssh_config') }

@@ -83,6 +83,8 @@ class ssh::client (
 ) {
   simplib::assert_metadata( $module_name )
 
+  include 'ssh::crypto_policy'
+
   package { 'openssh-clients':
     ensure => $package_ensure
   }

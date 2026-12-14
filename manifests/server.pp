@@ -49,6 +49,7 @@ class ssh::server (
 
   include 'ssh'
   include 'ssh::server::conf'
+  include 'ssh::crypto_policy'
 
   package { 'openssh-server':
     ensure => $server_ensure
@@ -151,6 +152,12 @@ class ssh::server (
         User['sshd']
       ],
       subscribe  => Class['ssh::server::conf']
+    }
+
+    # sshd reads the system crypto policy only at startup.  The collector
+    # matches nothing unless crypto_policy declares its update exec.
+    if $ssh::crypto_policy::manage {
+      Exec <| title == 'update global crypto policy' |> ~> Service['sshd']
     }
 
     # Make sure all ssh keys are managed for permissions per compliance settings.

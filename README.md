@@ -32,6 +32,7 @@
       * [Using ``sshd_config``](#using-sshd_config)
     * [Including the server by itself](#including-the-server-by-itself)
   * [Managing SSH ciphers](#managing-ssh-ciphers)
+    * [SSH algorithms and the crypto policy](#ssh-algorithms-and-the-crypto-policy)
     * [Server ciphers](#server-ciphers)
     * [Client ciphers](#client-ciphers)
   * [Managing ssh_authorized_keys](#managing-ssh_authorized_keys)
@@ -81,10 +82,9 @@ policy decides them, as it does for the rest of the system.
 * `ssh::client::fips` no longer affects algorithms.  It only forces
   `Protocol 2` and drops the protocol-1 `Cipher` setting.
 
-To restrict algorithms, use a crypto sub-policy (for example through
-`simp/crypto_policy`).  A sub-policy applies to sshd, the ssh client and every
-other library that follows the policy, and keeps post-quantum key exchange
-where the release offers it.
+* Instead, the `simp:defaults` profile restricts SSH algorithms with a crypto
+  sub-policy, `SIMP-SSH`, which applies to sshd and the ssh client alike.  See
+  [SSH algorithms and the crypto policy](#ssh-algorithms-and-the-crypto-policy).
 
 ## Breaking changes in 11.0.0
 
@@ -525,8 +525,49 @@ Note: including `ssh::client` directly would still manage the SSH client
 The system crypto policy chooses the ciphers, MACs and key exchange
 algorithms for both sshd and the client, including in [FIPS mode][fips_mode].
 The module leaves them to the policy unless you set them.  To restrict
-algorithms everywhere, use a crypto sub-policy (for example through
-`simp/crypto_policy`) rather than sshd or client settings.
+algorithms, use a crypto sub-policy rather than sshd or client settings.
+
+#### SSH algorithms and the crypto policy
+
+`ssh::crypto_policy::manage: true` includes the `crypto_policy` class from
+the optional [`simp/crypto_policy`][crypto_policy] module (4.0.0 or later).
+The `simp:defaults` profile sets it, and adds this sub-policy through
+`crypto_policy::custom_subpolicies`:
+
+```yaml
+crypto_policy::custom_subpolicies:
+  SIMP-SSH:
+    content: |
+      cipher@SSH = -AES-256-CBC -AES-192-CBC -AES-128-CBC -3DES-CBC
+      mac@SSH = -HMAC-SHA1 -UMAC-128 -UMAC-64
+      hash@SSH = -SHA1
+```
+
+It removes the algorithms earlier releases kept out of their fixed lists, and
+keeps everything else the policy enables, including post-quantum key exchange
+on EL10:
+
+| Release | Removed under `DEFAULT` | Removed under `FIPS` |
+|---|---|---|
+| EL8 | CBC ciphers, SHA-1 and UMAC MACs, SHA-1 key exchange | CBC ciphers, SHA-1 MACs |
+| EL9, EL10 | SHA-1 and UMAC MACs | nothing (the `FIPS` policy already excludes them) |
+
+Things to know before enabling it:
+
+* `crypto_policy` manages `/etc/crypto-policies/config`, keeps the
+  `crypto-policies` and `crypto-policies-scripts` packages at `latest` (set
+  `crypto_policy::manage_installation: false` to leave them alone), and runs
+  `update-crypto-policies` when the policy changes.  It keeps the policy and sub-policies already set on the
+  host and adds `SIMP-SSH`.  On a host in FIPS mode whose policy is not
+  FIPS-based, it switches the base policy to `FIPS`.
+* When `ssh::server` manages the `sshd` service, a policy change restarts
+  sshd, which reads the policy only at startup.  Otherwise restart it
+  yourself.
+* `crypto_policy::custom_subpolicies` set in your own Hiera replaces the
+  profile's value rather than merging with it.  Include `SIMP-SSH` in it to
+  keep the sub-policy.
+* Without the profile, set `ssh::crypto_policy::manage: true` and the
+  `crypto_policy::custom_subpolicies` above in your Hiera.
 
 #### Server ciphers
 
@@ -633,6 +674,7 @@ Some environment variables may be useful:
   ciphers](#server-ciphers) section.
 
 [compliance_engine]: https://github.com/simp/rubygem-simp-compliance_engine
+[crypto_policy]: https://github.com/simp/pupmod-simp-crypto_policy
 [fips140_2]: https://csrc.nist.gov/publications/detail/fips/140/2/final
 [ssh_man]: https://man.openbsd.org/ssh
 [aug_ssh]: https://github.com/hercules-team/augeasproviders_ssh/

@@ -30,6 +30,10 @@
   "simp": {
     "optional_dependencies": [
       {
+        "name": "simp/crypto_policy",
+        "version_requirement": ">= 4.0.0 < 5.0.0"
+      },
+      {
         "name": "simp/haveged",
         "version_requirement": ">= 0.4.5 < 1.0.0"
       },
