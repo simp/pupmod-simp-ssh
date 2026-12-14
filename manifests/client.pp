@@ -10,7 +10,24 @@
 # @param add_default_entry Set this if you wish to automatically
 #   have the '*' Host entry set up with some sane defaults.
 #
-# @param fips If set or FIPS is already enabled, adjust for FIPS mode.
+# @param ciphers
+#   `ciphers` for every `ssh::client::host_config_entry` that does not set
+#   its own, including the default `Host *` entry.
+#
+#   * `undef` (the default): no `Ciphers` line is managed, so the system
+#     crypto policy decides.
+#   * A list: written to every such entry.
+#   * `'absent'`: removes the `Ciphers` line from every such entry, including
+#     the lists releases before 12.0.0 wrote.
+#
+# @param macs
+#   `macs` for every `ssh::client::host_config_entry` that does not set its
+#   own, like `$ciphers`.
+#
+# @param fips
+#   If set, or if the host is in FIPS mode, `ssh::client::host_config_entry`
+#   forces `Protocol 2` and does not write the protocol-1 `Cipher` setting.
+#   It does not select ciphers or MACs; the system crypto policy does.
 #
 # @param haveged
 #   Deprecated; use `rngd` instead. If true, include the haveged module to
@@ -55,14 +72,18 @@
 # @author https://github.com/simp/pupmod-simp-ssh/graphs/contributors
 #
 class ssh::client (
-  Boolean                                  $add_default_entry  = false,
-  Boolean                                  $haveged            = false,
-  Boolean                                  $rngd               = false,
-  Boolean                                  $fips               = false,
-  String                                   $package_ensure     = 'installed',
-  Hash[String[1],Hash[String[1],NotUndef]] $ssh_config_entries = {},
+  Boolean                                               $add_default_entry     = false,
+  Boolean                                               $haveged               = false,
+  Boolean                                               $rngd                  = false,
+  Boolean                                               $fips                  = false,
+  Optional[Variant[Array[String[1],1], Enum['absent']]] $ciphers               = undef,
+  Optional[Variant[Array[String[1],1], Enum['absent']]] $macs                  = undef,
+  String                                                $package_ensure        = 'installed',
+  Hash[String[1],Hash[String[1],NotUndef]]              $ssh_config_entries    = {},
 ) {
   simplib::assert_metadata( $module_name )
+
+  include 'ssh::crypto_policy'
 
   package { 'openssh-clients':
     ensure => $package_ensure

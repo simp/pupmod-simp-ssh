@@ -15,18 +15,18 @@ describe 'ssh::client::host_config_entry' do
           it { is_expected.to contain_class('ssh::client') }
           it { is_expected.to contain_class('ssh::client::params') }
 
-          it {
-            expected_macs = ['hmac-sha2-512-etm@openssh.com',
-                             'hmac-sha2-256-etm@openssh.com', 'hmac-sha2-512', 'hmac-sha2-256']
-            expected_ciphers = ['aes256-gcm@openssh.com', 'aes128-gcm@openssh.com', 'aes256-ctr', 'aes192-ctr', 'aes128-ctr']
+          it 'leaves Ciphers and MACs to the system crypto policy' do
+            is_expected.not_to contain_ssh_config('new_run__Ciphers')
+            is_expected.not_to contain_ssh_config('new_run__MACs')
+          end
 
+          it {
             is_expected.to contain_ssh_config('new_run__AddressFamily').with_host('new_run')
             is_expected.to contain_ssh_config('new_run__AddressFamily').with_value('any')
             is_expected.to contain_ssh_config('new_run__Protocol').with_value('2')
             is_expected.to contain_ssh_config('new_run__BatchMode').with_value('no')
             is_expected.to contain_ssh_config('new_run__ChallengeResponseAuthentication').with_value('yes')
             is_expected.to contain_ssh_config('new_run__CheckHostIP').with_value('yes')
-            is_expected.to contain_ssh_config('new_run__Ciphers').with_value(expected_ciphers)
             is_expected.to contain_ssh_config('new_run__ClearAllForwardings').with_value('no')
             is_expected.to contain_ssh_config('new_run__Compression').with_value('yes')
             is_expected.to contain_ssh_config('new_run__ConnectionAttempts').with_value('1')
@@ -49,7 +49,6 @@ describe 'ssh::client::host_config_entry' do
             is_expected.to contain_ssh_config('new_run__IdentitiesOnly').with_value('no')
             is_expected.to contain_ssh_config('new_run__KbdInteractiveAuthentication').with_value('yes')
             is_expected.to contain_ssh_config('new_run__LogLevel').with_value('INFO')
-            is_expected.to contain_ssh_config('new_run__MACs').with_value(expected_macs)
             is_expected.to contain_ssh_config('new_run__NoHostAuthenticationForLocalhost').with_value('no')
             is_expected.to contain_ssh_config('new_run__NumberOfPasswordPrompts').with_value('3')
             is_expected.to contain_ssh_config('new_run__PasswordAuthentication').with_value('yes')
@@ -264,6 +263,30 @@ describe 'ssh::client::host_config_entry' do
           end
         end
 
+        context "with ciphers and macs set to 'absent'" do
+          let(:facts) { os_facts.merge(fips_enabled: false) }
+          let(:params) { { ciphers: 'absent', macs: 'absent' } }
+
+          it { is_expected.to compile.with_all_deps }
+          it 'removes both lines from the entry' do
+            ['Ciphers', 'MACs'].each do |key|
+              is_expected.to contain_ssh_config("new_run__#{key}").with(
+                ensure: 'absent',
+                key: key,
+                host: 'new_run',
+                target: '/etc/ssh/ssh_config',
+              ).that_requires('Package[openssh-clients]')
+            end
+          end
+        end
+
+        context 'with an empty ciphers list' do
+          let(:facts) { os_facts.merge(fips_enabled: false) }
+          let(:params) { { ciphers: [] } }
+
+          it { is_expected.to compile.and_raise_error(%r{ciphers}) }
+        end
+
         example_protocol_sets = [ 1, 2, '2,1' ]
         example_protocol_sets.each do |example_protocol_set|
           context "with protocol = #{example_protocol_set}, simp_options::fips = false, and fips_enabled = true" do
@@ -271,13 +294,10 @@ describe 'ssh::client::host_config_entry' do
             let(:params) { { protocol: example_protocol_set } }
 
             it {
-              expected_macs = ['hmac-sha2-256', 'hmac-sha1']
-              expected_ciphers = ['aes256-ctr', 'aes192-ctr', 'aes128-ctr']
-
               is_expected.to contain_ssh_config('new_run__Protocol').with_value('2')
               is_expected.not_to contain_ssh_config('new_run__Cipher')
-              is_expected.to contain_ssh_config('new_run__MACs').with_value(expected_macs)
-              is_expected.to contain_ssh_config('new_run__Ciphers').with_value(expected_ciphers)
+              is_expected.not_to contain_ssh_config('new_run__MACs')
+              is_expected.not_to contain_ssh_config('new_run__Ciphers')
             }
           end
         end
@@ -299,13 +319,10 @@ describe 'ssh::client::host_config_entry' do
 
             it { is_expected.to compile.with_all_deps }
             it {
-              expected_macs = ['hmac-sha2-256', 'hmac-sha1']
-              expected_ciphers = ['aes256-ctr', 'aes192-ctr', 'aes128-ctr']
-
               is_expected.to contain_ssh_config('new_run__Protocol').with_value('2')
               is_expected.not_to contain_ssh_config('new_run__Cipher')
-              is_expected.to contain_ssh_config('new_run__MACs').with_value(expected_macs)
-              is_expected.to contain_ssh_config('new_run__Ciphers').with_value(expected_ciphers)
+              is_expected.not_to contain_ssh_config('new_run__MACs')
+              is_expected.not_to contain_ssh_config('new_run__Ciphers')
             }
           end
         end

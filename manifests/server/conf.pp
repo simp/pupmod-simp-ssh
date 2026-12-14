@@ -72,12 +72,13 @@
 #
 # @param ciphers
 #   Specifies the ciphers allowed for protocol version 2.  When unset, no
-#   `Ciphers` line is managed.  The `simp:defaults` profile supplies a strong,
-#   FIPS-aware set.
+#   `Ciphers` line is managed.
 #
-#   * On EL9+ the line is written to ``/etc/ssh/sshd_config``, where the
-#     system crypto policy's vendor drop-in overrides it.  To choose which
-#     algorithms sshd uses there, create a crypto sub-policy instead.
+#   * The line is written to ``/etc/ssh/sshd_config``, where the system
+#     crypto policy overrides it while sshd follows the policy: on EL8 through
+#     `$CRYPTO_POLICY` on the sshd command line, on EL9+ through a vendor
+#     drop-in that sshd reads first.  To choose which algorithms sshd uses,
+#     create a crypto sub-policy instead.
 #
 # @param clientalivecountmax
 #   @see man page for sshd_config
@@ -119,12 +120,9 @@
 #
 # @param kex_algorithms
 #   Specifies the key exchange algorithms accepted.  When unset, no
-#   `KexAlgorithms` line is managed.  The `simp:defaults` profile supplies a
-#   FIPS-aware set.
+#   `KexAlgorithms` line is managed.
 #
-#   * On EL9+ the line is written to ``/etc/ssh/sshd_config``, where the
-#     system crypto policy's vendor drop-in overrides it.  To choose which
-#     algorithms sshd uses there, create a crypto sub-policy instead.
+#   * Written and overridden like `ciphers`.
 #
 # @param listenaddress
 #   Specifies the local addresses sshd should listen on.
@@ -138,11 +136,9 @@
 #
 # @param macs
 #   Specifies the available MAC algorithms. When unset, no `MACs` line is
-#   managed.  The `simp:defaults` profile supplies a strong, FIPS-aware set.
+#   managed.
 #
-#   * On EL9+ the line is written to ``/etc/ssh/sshd_config``, where the
-#     system crypto policy's vendor drop-in overrides it.  To choose which
-#     algorithms sshd uses there, create a crypto sub-policy instead.
+#   * Written and overridden like `ciphers`.
 #
 # @param maxauthtries
 #   Specifies the maximum number of authentication attempts permitted per

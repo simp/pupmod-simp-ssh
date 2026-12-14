@@ -35,10 +35,16 @@
 # @param cipher  Specifies the cipher to use for encrypting the session
 #   in protocol version 1. Valid Options: 'blowfish', '3des', 'des'.
 #
-# @param ciphers Specifies the ciphers allowed for protocol version 2 in
-#   order of preference. When unset, a strong set of ciphers is
-#   automatically selected by this class, taking into account whether
-#   the server is in FIPS mode.
+# @param ciphers
+#   The ciphers allowed for protocol version 2, in order of preference.
+#
+#   * `undef` (the default): uses `ssh::client::ciphers`.  When that is
+#     also `undef`, no `Ciphers` line is managed for this host, so
+#     the system crypto policy decides (including in FIPS mode).  A line an
+#     earlier run wrote stays in place.
+#   * A list: written as this host's `Ciphers`, replacing the crypto
+#     policy's list for the hosts the entry matches.
+#   * `'absent'`: removes this host's `Ciphers` line.
 #
 # @param clearallforwardings  Specifies that all local, remote, and
 #   dynamic port forwardings specified in the configuration files or on the
@@ -148,10 +154,16 @@
 #   logging messages. Valid options: 'QUIET', 'FATAL', 'ERROR', 'INFO',
 #   'VERBOSE', 'DEBUG', 'DEBUG1', 'DEBUG2', and 'DEBUG3'.
 #
-# @param macs  Specifies the MAC (message authentication code) algorithms
-#   in order of preference.  When unset, a strong set of algorithms is
-#   automatically selected by this class, taking into account whether
-#   the server is in FIPS mode.
+# @param macs
+#   The MAC (message authentication code) algorithms, in order of preference.
+#
+#   * `undef` (the default): uses `ssh::client::macs`.  When that is
+#     also `undef`, no `MACs` line is managed for this host, so the
+#     system crypto policy decides (including in FIPS mode).  A line an
+#     earlier run wrote stays in place.
+#   * A list: written as this host's `MACs`, replacing the crypto policy's
+#     list for the hosts the entry matches.
+#   * `'absent'`: removes this host's `MACs` line.
 #
 # @param nohostauthenticationforlocalhost  This option can be used if
 #   the home directory is shared across machines. In this case localhost will
@@ -254,7 +266,7 @@ define ssh::client::host_config_entry (
   Boolean                                               $challengeresponseauthentication  = true,
   Boolean                                               $checkhostip                      = true,
   Enum['blowfish', '3des', 'des']                       $cipher                           = '3des',
-  Optional[Array[String]]                               $ciphers                          = undef,
+  Optional[Variant[Array[String[1],1], Enum['absent']]] $ciphers                          = undef,
   Boolean                                               $clearallforwardings              = false,
   Boolean                                               $compression                      = true,
   Integer[1,9]                                          $compressionlevel                 = 6,
@@ -288,7 +300,7 @@ define ssh::client::host_config_entry (
   Optional[String]                                      $localcommand                     = undef,
   Optional[String]                                      $localforward                     = undef,
   Ssh::Loglevel                                         $ssh_loglevel                     = 'INFO',
-  Optional[Array[String]]                               $macs                             = undef,
+  Optional[Variant[Array[String[1],1], Enum['absent']]] $macs                             = undef,
   Boolean                                               $nohostauthenticationforlocalhost = false,
   Integer[1]                                            $numberofpasswordprompts          = 3,
   Boolean                                               $passwordauthentication           = true,
@@ -344,30 +356,6 @@ define ssh::client::host_config_entry (
   # parses the file (noop-safety on a node without openssh-clients installed).
   Ssh_config { require => Package['openssh-clients'] }
 
-  if $macs and !empty($macs) {
-    $_macs = $macs
-  }
-  else {
-    if $ssh::client::fips or $facts['fips_enabled'] {
-      $_macs = $ssh::client::params::fips_macs
-    }
-    else {
-      $_macs = $ssh::client::params::macs
-    }
-  }
-
-  if $ciphers and !empty($ciphers) {
-    $_ciphers = $ciphers
-  }
-  else {
-    if $ssh::client::fips or $facts['fips_enabled'] {
-      $_ciphers = $ssh::client::params::fips_ciphers
-    }
-    else {
-      $_ciphers = $ssh::client::params::ciphers
-    }
-  }
-
   if $ssh::client::fips or $facts['fips_enabled'] {
     $_protocol = 2
     $_cipher = undef
@@ -415,10 +403,6 @@ define ssh::client::host_config_entry (
     "${_name}__CheckHostIP":
       key   => 'CheckHostIP',
       value => ssh::config_bool_translate($checkhostip),
-    ;
-    "${_name}__Ciphers":
-      key   => 'Ciphers',
-      value => $_ciphers,
     ;
     "${_name}__ClearAllForwardings":
       key   => 'ClearAllForwardings',
@@ -507,10 +491,6 @@ define ssh::client::host_config_entry (
     "${_name}__LogLevel":
       key   => 'LogLevel',
       value => $ssh_loglevel,
-    ;
-    "${_name}__MACs":
-      key   => 'MACs',
-      value => $_macs,
     ;
     "${_name}__NoHostAuthenticationForLocalhost":
       key   => 'NoHostAuthenticationForLocalhost',
@@ -611,6 +591,26 @@ define ssh::client::host_config_entry (
       key   => 'UsePrivilegedPort',
       value => ssh::config_bool_translate($useprivilegedport),
     ;
+  }
+
+  # Ciphers and MACs are left to the system crypto policy unless set here or
+  # module-wide in ssh::client.
+  $_algorithms = {
+    'Ciphers' => $ciphers.lest || { $ssh::client::ciphers },
+    'MACs'    => $macs.lest || { $ssh::client::macs },
+  }
+  $_algorithms.each |$key, $value| {
+    if $value =~ NotUndef {
+      $_absent = $value == 'absent'
+
+      ssh_config { "${_name}__${key}":
+        ensure => $_absent.bool2str('absent', 'present'),
+        key    => $key,
+        value  => if $_absent { undef } else { $value },
+        host   => $name,
+        target => $target,
+      }
+    }
   }
 
   if $_cipher {

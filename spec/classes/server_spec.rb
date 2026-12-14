@@ -138,6 +138,34 @@ describe 'ssh::server' do
           it { is_expected.to contain_file('/etc/ssh/sshd_config').that_requires('Package[openssh-server]') }
         end
 
+        context 'with service management and ssh::crypto_policy::manage' do
+          let(:facts) do
+            super().merge(
+              crypto_policy_state: {
+                'global_policy' => 'DEFAULT',
+                'global_policy_applied' => true,
+                'global_policies_available' => ['DEFAULT', 'FIPS'],
+                'sub_policies_available' => ['NO-SHA1'],
+              },
+            )
+          end
+          let(:pre_condition) { "class { 'ssh::crypto_policy': manage => true }" }
+          let(:params) { { service_ensure: 'running', service_enable: true } }
+
+          it { is_expected.to compile.with_all_deps }
+          it 'restarts sshd when the crypto policy is updated' do
+            is_expected.to contain_exec('update global crypto policy').that_notifies('Service[sshd]')
+          end
+        end
+
+        context 'with ssh::crypto_policy::manage and an unmanaged service' do
+          let(:pre_condition) { "class { 'ssh::crypto_policy': manage => true }" }
+
+          it { is_expected.to compile.with_all_deps }
+          it { is_expected.to contain_class('crypto_policy') }
+          it { is_expected.not_to contain_service('sshd') }
+        end
+
         # Stopping sshd needs no check, and must work while the
         # configuration is invalid.
         context 'with service_ensure => stopped' do

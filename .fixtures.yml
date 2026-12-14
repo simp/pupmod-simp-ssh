@@ -10,6 +10,7 @@ fixtures:
       repo: https://github.com/simp/rubygem-simp-compliance_engine.git
       ref: '1.0.0'
     concat: https://github.com/simp/puppetlabs-concat.git
+    crypto_policy: https://github.com/simp/pupmod-simp-crypto_policy.git
     firewalld: https://github.com/simp/pupmod-voxpupuli-firewalld.git
     haveged: https://github.com/simp/pupmod-simp-haveged.git
     iptables: https://github.com/simp/pupmod-simp-iptables.git
