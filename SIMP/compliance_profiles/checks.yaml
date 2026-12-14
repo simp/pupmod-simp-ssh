@@ -25,18 +25,19 @@ checks:
     settings:
       parameter: ssh::client::add_default_entry
       value: true
-  # Releases before 12.0.0 wrote fixed Ciphers/MACs lists to the `Host *`
-  # entry, which took precedence over the system crypto policy (and offered
-  # hmac-sha1 in FIPS mode).  Remove them so the policy decides.
-  simp:defaults.ssh.client_default_entry_ciphers:
+  # Releases before 12.0.0 wrote fixed Ciphers/MACs lists to every client
+  # `Host` entry, which took precedence over the system crypto policy (and
+  # offered hmac-sha1 in FIPS mode).  Remove them from every entry that does
+  # not set its own, so the policy decides.
+  simp:defaults.ssh.client_ciphers:
     type: puppet-class-parameter
     settings:
-      parameter: ssh::client::default_entry_ciphers
+      parameter: ssh::client::ciphers
       value: absent
-  simp:defaults.ssh.client_default_entry_macs:
+  simp:defaults.ssh.client_macs:
     type: puppet-class-parameter
     settings:
-      parameter: ssh::client::default_entry_macs
+      parameter: ssh::client::macs
       value: absent
   simp:defaults.ssh.client_rngd:
     type: puppet-class-parameter

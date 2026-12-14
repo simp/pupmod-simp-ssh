@@ -10,16 +10,24 @@
 # @param add_default_entry Set this if you wish to automatically
 #   have the '*' Host entry set up with some sane defaults.
 #
-# @param default_entry_ciphers
-#   `ciphers` for the default `Host *` entry (see
-#   `ssh::client::host_config_entry`).  Only used with `$add_default_entry`.
-#   `undef` leaves `Ciphers` to the system crypto policy, and `'absent'`
-#   removes a `Ciphers` line an earlier release wrote to that entry.
+# @param ciphers
+#   `ciphers` for every `ssh::client::host_config_entry` that does not set
+#   its own, including the default `Host *` entry.
 #
-# @param default_entry_macs
-#   `macs` for the default `Host *` entry, like `$default_entry_ciphers`.
+#   * `undef` (the default): no `Ciphers` line is managed, so the system
+#     crypto policy decides.
+#   * A list: written to every such entry.
+#   * `'absent'`: removes the `Ciphers` line from every such entry, including
+#     the lists releases before 12.0.0 wrote.
 #
-# @param fips If set or FIPS is already enabled, adjust for FIPS mode.
+# @param macs
+#   `macs` for every `ssh::client::host_config_entry` that does not set its
+#   own, like `$ciphers`.
+#
+# @param fips
+#   If set, or if the host is in FIPS mode, `ssh::client::host_config_entry`
+#   forces `Protocol 2` and does not write the protocol-1 `Cipher` setting.
+#   It does not select ciphers or MACs; the system crypto policy does.
 #
 # @param haveged
 #   Deprecated; use `rngd` instead. If true, include the haveged module to
@@ -68,8 +76,8 @@ class ssh::client (
   Boolean                                               $haveged               = false,
   Boolean                                               $rngd                  = false,
   Boolean                                               $fips                  = false,
-  Optional[Variant[Array[String[1],1], Enum['absent']]] $default_entry_ciphers = undef,
-  Optional[Variant[Array[String[1],1], Enum['absent']]] $default_entry_macs    = undef,
+  Optional[Variant[Array[String[1],1], Enum['absent']]] $ciphers               = undef,
+  Optional[Variant[Array[String[1],1], Enum['absent']]] $macs                  = undef,
   String                                                $package_ensure        = 'installed',
   Hash[String[1],Hash[String[1],NotUndef]]              $ssh_config_entries    = {},
 ) {
@@ -80,10 +88,7 @@ class ssh::client (
   }
 
   if $add_default_entry {
-    ssh::client::host_config_entry { '*':
-      ciphers => $default_entry_ciphers,
-      macs    => $default_entry_macs,
-    }
+    ssh::client::host_config_entry { '*': }
 
     file { '/etc/ssh/ssh_config':
       owner                   => 'root',

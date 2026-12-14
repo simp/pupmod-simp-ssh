@@ -14,7 +14,7 @@
 # left unmanaged (the old default was IPA-aware; see checks.yaml).
 #
 # One deliberate difference from the old behavior: the profile removes the
-# `Ciphers`/`MACs` lines earlier releases wrote to the client `Host *` entry
+# `Ciphers`/`MACs` lines earlier releases wrote to client `Host` entries
 # (they overrode the system crypto policy), and sets no sshd algorithm lists.
 #
 # Site Hiera outranks this profile, so a site can enable it and override
@@ -27,8 +27,8 @@ profiles:
       simp:defaults.ssh.service_ensure: true
       simp:defaults.ssh.service_enable: true
       simp:defaults.ssh.add_default_entry: true
-      simp:defaults.ssh.client_default_entry_ciphers: true
-      simp:defaults.ssh.client_default_entry_macs: true
+      simp:defaults.ssh.client_ciphers: true
+      simp:defaults.ssh.client_macs: true
       simp:defaults.ssh.client_rngd: true
       simp:defaults.ssh.acceptenv: true
       simp:defaults.ssh.authorizedkeysfile: true

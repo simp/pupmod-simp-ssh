@@ -162,29 +162,19 @@ describe 'ssh' do
       File.read(File.expand_path('../../SIMP/compliance_profiles/checks.yaml', __dir__)),
     )['checks']
 
-    { false => 'non-FIPS', true => 'FIPS' }.each do |fips, label|
-      context "under #{label} enforcement" do
-        let(:os_facts) { on_supported_os.first.last }
-        let(:facts) do
-          os_facts.merge(
-            openssh_version: '8.0',
-            timezone_file: '/etc/localtime',
-            fips_enabled: fips,
-            custom_hiera: 'simp_defaults_enforced',
-          )
-        end
+    let(:os_facts) { on_supported_os.first.last }
+    let(:facts) do
+      os_facts.merge(
+        openssh_version: '8.0',
+        timezone_file: '/etc/localtime',
+        custom_hiera: 'simp_defaults_enforced',
+      )
+    end
 
-        applicable = profile_checks.select do |_name, check|
-          confine = check['confine']
-          confine.nil? || confine == { 'fips_enabled' => fips }
-        end
-
-        applicable.each do |name, check|
-          it "pins #{check['settings']['parameter']} to the profile value (#{name})" do
-            klass, _sep, param = check['settings']['parameter'].rpartition('::')
-            is_expected.to contain_class(klass).with(param => check['settings']['value'])
-          end
-        end
+    profile_checks.each do |name, check|
+      it "pins #{check['settings']['parameter']} to the profile value (#{name})" do
+        klass, _sep, param = check['settings']['parameter'].rpartition('::')
+        is_expected.to contain_class(klass).with(param => check['settings']['value'])
       end
     end
   end

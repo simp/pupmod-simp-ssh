@@ -137,8 +137,8 @@ restore the pre-9.0.0 behavior.
 The following parameters are available in the `ssh::client` class:
 
 * [`add_default_entry`](#-ssh--client--add_default_entry)
-* [`default_entry_ciphers`](#-ssh--client--default_entry_ciphers)
-* [`default_entry_macs`](#-ssh--client--default_entry_macs)
+* [`ciphers`](#-ssh--client--ciphers)
+* [`macs`](#-ssh--client--macs)
 * [`fips`](#-ssh--client--fips)
 * [`haveged`](#-ssh--client--haveged)
 * [`rngd`](#-ssh--client--rngd)
@@ -154,22 +154,27 @@ have the '*' Host entry set up with some sane defaults.
 
 Default value: `false`
 
-##### <a name="-ssh--client--default_entry_ciphers"></a>`default_entry_ciphers`
+##### <a name="-ssh--client--ciphers"></a>`ciphers`
 
 Data type: `Optional[Variant[Array[String[1],1], Enum['absent']]]`
 
-`ciphers` for the default `Host *` entry (see
-`ssh::client::host_config_entry`).  Only used with `$add_default_entry`.
-`undef` leaves `Ciphers` to the system crypto policy, and `'absent'`
-removes a `Ciphers` line an earlier release wrote to that entry.
+`ciphers` for every `ssh::client::host_config_entry` that does not set
+its own, including the default `Host *` entry.
+
+* `undef` (the default): no `Ciphers` line is managed, so the system
+  crypto policy decides.
+* A list: written to every such entry.
+* `'absent'`: removes the `Ciphers` line from every such entry, including
+  the lists releases before 12.0.0 wrote.
 
 Default value: `undef`
 
-##### <a name="-ssh--client--default_entry_macs"></a>`default_entry_macs`
+##### <a name="-ssh--client--macs"></a>`macs`
 
 Data type: `Optional[Variant[Array[String[1],1], Enum['absent']]]`
 
-`macs` for the default `Host *` entry, like `$default_entry_ciphers`.
+`macs` for every `ssh::client::host_config_entry` that does not set its
+own, like `$ciphers`.
 
 Default value: `undef`
 
@@ -177,7 +182,9 @@ Default value: `undef`
 
 Data type: `Boolean`
 
-If set or FIPS is already enabled, adjust for FIPS mode.
+If set, or if the host is in FIPS mode, `ssh::client::host_config_entry`
+forces `Protocol 2` and does not write the protocol-1 `Cipher` setting.
+It does not select ciphers or MACs; the system crypto policy does.
 
 Default value: `false`
 
@@ -498,12 +505,13 @@ Default value: `undef`
 Data type: `Optional[Array[String]]`
 
 Specifies the ciphers allowed for protocol version 2.  When unset, no
-`Ciphers` line is managed.  The `simp:defaults` profile supplies a strong,
-FIPS-aware set.
+`Ciphers` line is managed.
 
-* On EL9+ the line is written to ``/etc/ssh/sshd_config``, where the
-  system crypto policy's vendor drop-in overrides it.  To choose which
-  algorithms sshd uses there, create a crypto sub-policy instead.
+* The line is written to ``/etc/ssh/sshd_config``, where the system
+  crypto policy overrides it while sshd follows the policy: on EL8 through
+  `$CRYPTO_POLICY` on the sshd command line, on EL9+ through a vendor
+  drop-in that sshd reads first.  To choose which algorithms sshd uses,
+  create a crypto sub-policy instead.
 
 Default value: `undef`
 
@@ -600,12 +608,9 @@ Default value: `undef`
 Data type: `Optional[Array[String]]`
 
 Specifies the key exchange algorithms accepted.  When unset, no
-`KexAlgorithms` line is managed.  The `simp:defaults` profile supplies a
-FIPS-aware set.
+`KexAlgorithms` line is managed.
 
-* On EL9+ the line is written to ``/etc/ssh/sshd_config``, where the
-  system crypto policy's vendor drop-in overrides it.  To choose which
-  algorithms sshd uses there, create a crypto sub-policy instead.
+* Written and overridden like `ciphers`.
 
 Default value: `undef`
 
@@ -639,11 +644,9 @@ Default value: `undef`
 Data type: `Optional[Array[String]]`
 
 Specifies the available MAC algorithms. When unset, no `MACs` line is
-managed.  The `simp:defaults` profile supplies a strong, FIPS-aware set.
+managed.
 
-* On EL9+ the line is written to ``/etc/ssh/sshd_config``, where the
-  system crypto policy's vendor drop-in overrides it.  To choose which
-  algorithms sshd uses there, create a crypto sub-policy instead.
+* Written and overridden like `ciphers`.
 
 Default value: `undef`
 
@@ -1173,7 +1176,8 @@ Data type: `Optional[Variant[Array[String[1],1], Enum['absent']]]`
 
 The ciphers allowed for protocol version 2, in order of preference.
 
-* `undef` (the default): no `Ciphers` line is managed for this host, so
+* `undef` (the default): uses `ssh::client::ciphers`.  When that is
+  also `undef`, no `Ciphers` line is managed for this host, so
   the system crypto policy decides (including in FIPS mode).  A line an
   earlier run wrote stays in place.
 * A list: written as this host's `Ciphers`, replacing the crypto
@@ -1491,7 +1495,8 @@ Data type: `Optional[Variant[Array[String[1],1], Enum['absent']]]`
 
 The MAC (message authentication code) algorithms, in order of preference.
 
-* `undef` (the default): no `MACs` line is managed for this host, so the
+* `undef` (the default): uses `ssh::client::macs`.  When that is
+  also `undef`, no `MACs` line is managed for this host, so the
   system crypto policy decides (including in FIPS mode).  A line an
   earlier run wrote stays in place.
 * A list: written as this host's `MACs`, replacing the crypto policy's

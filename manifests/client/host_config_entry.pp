@@ -38,7 +38,8 @@
 # @param ciphers
 #   The ciphers allowed for protocol version 2, in order of preference.
 #
-#   * `undef` (the default): no `Ciphers` line is managed for this host, so
+#   * `undef` (the default): uses `ssh::client::ciphers`.  When that is
+#     also `undef`, no `Ciphers` line is managed for this host, so
 #     the system crypto policy decides (including in FIPS mode).  A line an
 #     earlier run wrote stays in place.
 #   * A list: written as this host's `Ciphers`, replacing the crypto
@@ -156,7 +157,8 @@
 # @param macs
 #   The MAC (message authentication code) algorithms, in order of preference.
 #
-#   * `undef` (the default): no `MACs` line is managed for this host, so the
+#   * `undef` (the default): uses `ssh::client::macs`.  When that is
+#     also `undef`, no `MACs` line is managed for this host, so the
 #     system crypto policy decides (including in FIPS mode).  A line an
 #     earlier run wrote stays in place.
 #   * A list: written as this host's `MACs`, replacing the crypto policy's
@@ -591,25 +593,22 @@ define ssh::client::host_config_entry (
     ;
   }
 
-  # Ciphers and MACs are left to the system crypto policy unless set.
-  $_algorithms = { 'Ciphers' => $ciphers, 'MACs' => $macs }
+  # Ciphers and MACs are left to the system crypto policy unless set here or
+  # module-wide in ssh::client.
+  $_algorithms = {
+    'Ciphers' => $ciphers.lest || { $ssh::client::ciphers },
+    'MACs'    => $macs.lest || { $ssh::client::macs },
+  }
   $_algorithms.each |$key, $value| {
     if $value =~ NotUndef {
-      if $value == 'absent' {
-        ssh_config { "${_name}__${key}":
-          ensure => absent,
-          key    => $key,
-          host   => $name,
-          target => $target,
-        }
-      }
-      else {
-        ssh_config { "${_name}__${key}":
-          key    => $key,
-          value  => $value,
-          host   => $name,
-          target => $target,
-        }
+      $_absent = $value == 'absent'
+
+      ssh_config { "${_name}__${key}":
+        ensure => $_absent.bool2str('absent', 'present'),
+        key    => $key,
+        value  => if $_absent { undef } else { $value },
+        host   => $name,
+        target => $target,
       }
     }
   }

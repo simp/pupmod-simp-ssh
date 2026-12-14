@@ -10,9 +10,8 @@ on Enterprise Linux systems. It installs the openssh packages, manages the
 `sshd` service, user/group, host keys and `/var/empty/sshd` chroot scaffolding,
 and drives `sshd_config` / `ssh_config` entry-by-entry through the
 `augeasproviders_ssh` types (`sshd_config`, `sshd_config_subsystem`,
-`ssh_config`). A defining feature is **FIPS-aware cipher / MAC / key-exchange
-selection**: when unset, cipher/MAC/kex lists are chosen automatically based on
-whether the host is in FIPS mode.
+`ssh_config`). Cipher, MAC and key-exchange algorithms are left to the
+system crypto policy: the module writes them only when a parameter sets them.
 
 The top-level `ssh` class is a thin switchboard: it manages `/etc/ssh` and
 conditionally includes the client and/or server stacks
@@ -22,8 +21,7 @@ private class is the server engine `ssh::server::conf`.
 ### Business logic
 
 **Client / server split.** The module is organized into a client stack and a
-server stack, each with its own `params` class holding the FIPS vs non-FIPS
-crypto lists.
+server stack.
 
 - **`ssh` (`manifests/init.pp`)** — Entry class. `Boolean $enable_client`
   and `Boolean $enable_server` (both default `true`) toggle which stack is
@@ -36,22 +34,20 @@ crypto lists.
   (`client.pp`). `$rngd` (default `false`) pulls in the
   optional `rngd` module after an `assert_optional_dependency`; the deprecated
   `$haveged` does the same for the optional `haveged` module and warns
-  (`client.pp`). `$fips` (default from `simp_options::fips`) is the
-  FIPS toggle consulted by the host-entry define.
+  (`client.pp`). `$ciphers` and `$macs` are the module-wide values for every
+  host entry that does not set its own. `$fips` only forces `Protocol 2` and
+  drops the protocol-1 `Cipher` in the host-entry define.
 
-- **`ssh::client::params` (`manifests/client/params.pp`)** — Data-only class
-  holding the client crypto lists: `$fips_macs`/`$fips_ciphers` (the
-  FIPS-constrained sets, `params.pp`) and the expanded `$macs`/`$ciphers`
-  used outside FIPS (`params.pp`). Also sets `$gssapiauthentication` from
-  the `ipa` fact (`params.pp`).
+- **`ssh::client::params` (`manifests/client/params.pp`)** — Sets
+  `$gssapiauthentication` from the `ipa` fact.
 
 - **`ssh::client::host_config_entry` (`manifests/client/host_config_entry.pp`)** —
   Public **define** that emits one `Host` block into `ssh_config` as a large set
   of per-key `ssh_config` resources (one per SSH client option). The `name` is
-  the `Host` pattern. It performs its **own** FIPS-aware selection mirroring the
-  server: MACs, ciphers, and protocol are chosen from `ssh::client::params`
-  based on `$ssh::client::fips or $facts['fips_enabled']`
-  (`host_config_entry.pp`). Host titles are run through
+  the `Host` pattern. `Ciphers` and `MACs` come from the define's own
+  `ciphers`/`macs`, else from `ssh::client::ciphers`/`macs`; when both are
+  `undef` nothing is managed and the crypto policy decides. `'absent'` removes
+  the line. Host titles are run through
   `ssh::format_host_entry_for_sorting` so wildcard entries sort last
   (`host_config_entry.pp`).
 
@@ -78,14 +74,6 @@ crypto lists.
   (`server.pp`). The `openssh-ldap` package is managed only when
   `ssh::server::conf::_use_ldap` is true (`server.pp`).
 
-- **`ssh::server::params` (`manifests/server/params.pp`)** — Data-only class
-  holding the server crypto lists and version-dependent knobs: `$fallback_ciphers`
-  (`params.pp`), FIPS sets `$fips_kex_algorithms`/`$fips_macs`/`$fips_ciphers`
-  (`params.pp`), and the expanded non-FIPS `$kex_algorithms`/`$macs`
-  (`params.pp`). Version guards: `curve25519-sha256@libssh.org` is only
-  added on openssh >= 6.5 (`params.pp`); `$rhostsrsaauthentication` is
-  `undef` on openssh >= 7.4 (option removed) and `false` below (`params.pp`).
-
 - **`ssh::server::conf` (`manifests/server/conf.pp`)** — **The private engine.**
   `assert_private()` at `server/conf.pp` — this is the *only* private class;
   consumers reach it via `include 'ssh::server'`, never directly. It carries the
@@ -96,12 +84,11 @@ crypto lists.
   `$remove_entries` opt-out list.
   Boolean-to-`yes`/`no` translation goes through `ssh::config_bool_translate`.
   Its logic:
-  - **FIPS-aware crypto selection** (`server/conf.pp`): when `macs` /
-    `ciphers` / `kex_algorithms` are unset, it picks the `fips_*` list from
-    `ssh::server::params` if `$fips or $facts['fips_enabled']`, else the
-    expanded list. `$enable_fallback_ciphers` (default `true`) appends
-    `$fallback_ciphers` for interoperability with non-SIMP hosts
-    (`server/conf.pp`).
+  - **Crypto** (`server/conf.pp`): `ciphers`, `macs` and `kex_algorithms`
+    are written only when set, and always to `/etc/ssh/sshd_config` (see
+    `ssh::sshd_config_target`), where the system crypto policy overrides them
+    (EL8: `$CRYPTO_POLICY` on the sshd command line; EL9+: a vendor drop-in
+    read first).
   - **AuthorizedKeysCommand routing** (`server/conf.pp`): an explicit
     `authorizedkeyscommand` wins; else `sssd` → `sss_ssh_authorizedkeys`; else
     LDAP → `ssh-ldap-wrapper`.
@@ -121,14 +108,11 @@ crypto lists.
   manifest, `ssh::server::conf` (`server/conf.pp`). Every other class and
   the `host_config_entry` define are consumer-facing; changing their parameters
   is a breaking change.
-- **FIPS logic is duplicated across client and server.** Both the server engine
-  (`server/conf.pp`) and the client host-entry define
-  (`host_config_entry.pp`) independently select crypto lists based on
-  `$fips or $facts['fips_enabled']`, reading from their respective `params`
-  classes. Change one crypto policy and you likely need to change both.
-- **`fips_enabled` fact overrides the toggle.** Even with `fips => false`, a
-  live `fips_enabled` fact forces FIPS crypto lists — the check is
-  `$fips or $facts['fips_enabled']`, not `$fips` alone.
+- **Algorithms belong to the crypto policy.** Neither stack selects
+  ciphers, MACs or key exchanges, in FIPS mode or otherwise. A client `Host`
+  block that sets them overrides the policy for the hosts it matches, so only
+  write them when a parameter asks for it. Restrict algorithms with a crypto
+  sub-policy (`simp/crypto_policy`).
 - **`sshd_config` is managed entry-by-entry, not as a whole file.** Config lines
   are individual `sshd_config` resources from `augeasproviders_ssh`; the
   docstring notes you *can* set `sshd` variables via Augeas outside this class.
@@ -151,9 +135,8 @@ crypto lists.
   in-module by rendering `/etc/pam.d/sshd` from the EPP template, not by
   including a `pam` class. Treat it as a soft/consumed dependency, not a
   runtime-asserted one.
-- **Two entropy/interop defaults are surprising:** `enable_fallback_ciphers`
-  defaults `true` (weakens the auto-selected set for non-SIMP interop), and the
-  server includes `rngd` (or the deprecated `haveged`) only when its parameter is set.
+- The server includes `rngd` (or the deprecated `haveged`) only when its
+  parameter is set.
 
 ## The `simp_options` / `simplib::lookup` seam
 
@@ -204,21 +187,16 @@ at the cited line:
   `assert_optional_dependency` call; consumed via the `simp_options::pam` seam
   and the in-module PAM template (see Gotchas).
 
-Runtime requirement (from `metadata.json` `requirements`):
-`openvox >= 8.0.0 < 10.0.0`.
-
-Supported OS matrix (from `metadata.json`): CentOS 9/10; RedHat 8/9/10;
-OracleLinux 8/9/10; Rocky 8/9/10; AlmaLinux 8/9/10.
+The runtime requirement and the supported OS matrix are in `metadata.json`.
 
 ## Repository layout
 
 - `manifests/init.pp` — the `ssh` switchboard class.
 - `manifests/client.pp`, `manifests/client/params.pp`,
-  `manifests/client/host_config_entry.pp` — the client stack (class, data,
-  per-`Host` define).
+  `manifests/client/host_config_entry.pp` — the client stack (class, IPA
+  detection, per-`Host` define).
 - `manifests/authorized_keys.pp` — Hiera-driven `ssh_authorized_key` loop.
-- `manifests/server.pp`, `manifests/server/params.pp` — server package/service/
-  keys and server crypto data.
+- `manifests/server.pp` — server package/service/keys.
 - `manifests/server/conf.pp` — the private `sshd_config` engine
   (`assert_private()`); `manifests/server/conf/setting.pp` — the private define
   it declares for each keyword.
@@ -292,9 +270,8 @@ Relevant gem pins (from `Gemfile`): the tested Puppet range defaults to
   `ssh::add_sshd_config`): resources declared in a function are contained in
   `Class[main]`, so `Service['sshd']`'s subscription to
   `Class['ssh::server::conf']` and any ordering against the class miss them.
-- Keep crypto defaults (ciphers/MACs/kex) in the `*::params` classes, split into
-  `fips_*` and expanded lists, and keep the client define and the server engine
-  in sync when changing crypto policy.
+- Don't add built-in cipher, MAC or key-exchange lists. Leave them to the
+  system crypto policy unless a parameter sets them.
 - Guard every optional integration with `simplib::assert_optional_dependency`
   before `include`-ing it, as the existing PKI / SELinux / firewall /
   rngd / oath branches do — never hard-`include` an optional
